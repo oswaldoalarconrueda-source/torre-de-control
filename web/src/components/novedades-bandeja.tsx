@@ -30,6 +30,8 @@ export type FilaNovedad = {
   // La transportadora rechazó la solución enviada: Effi la devolvió a «Pendiente de solución» y vuelve a «Por solucionar»
   // para mandar otra (pedido de una asesora, 24-nov-2026).
   rechazada?: boolean;
+  // Por qué la rechazó, con el texto exacto de Effi (comentario_rechazar; pedido de Joalix, 2-dic-2026).
+  rechazo?: { motivo: string | null; solucion: string | null; en: string | null } | null;
 };
 export type Solucion = { cuenta: string; transportadora_efficommerce: number; id_solucion: number; nombre_solucion: string; pide_entrega: boolean; veces: number };
 type Medidor = { llegaron: number; llamadas: number; contactados: number; solucionadas: number; cambiaron: number; entregadas: number; pendientes: number; respuesta_min: number | null };
@@ -45,6 +47,7 @@ const hoyLocal = (cuenta: string) => new Intl.DateTimeFormat("en-CA", { timeZone
 const minutos = (m: number | null) => (m == null ? "—" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 const ESTADOS = [{ id: "pendientes", label: "Por solucionar" }, { id: "seguimiento", label: "Seguimiento hoy" }, { id: "enviadas", label: "Enviadas hoy" }, { id: "todas", label: "Todas" }];
 const SEGUIR = "seguir"; // valor de "Hacer seguimiento" en la lista de soluciones
+const fechaHora = (iso: string) => new Date(iso).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 export function NovedadesBandeja({ cuenta, desde, hasta, filas: inicial, soluciones, medidores: medInicial, verEquipo, email, demo = false }: {
@@ -304,16 +307,26 @@ export function NovedadesBandeja({ cuenta, desde, hasta, filas: inicial, solucio
                     )}
                     <div className="max-w-[7.5rem] truncate text-[10px] text-muted" title={f.estado_guia ?? ""}>{f.estado_guia}</div>
                   </td>
-                  <td data-l="Novedad" className="max-md:order-5 max-md:col-span-6 px-1.5 py-1.5 max-w-[10rem]">
+                  <td data-l="Novedad" className={`max-md:order-5 max-md:col-span-6 px-1.5 py-1.5 ${f.rechazada ? "md:min-w-[15rem] md:max-w-[17rem]" : "max-w-[10rem]"}`}>
                     {f.devolucion && (
                       <div className="mb-1 inline-block rounded-full bg-red/15 px-2 py-0.5 text-[10px] font-bold text-red" title={f.devolucion}>
                         ↩ En devolución
                       </div>
                     )}
-                    {f.rechazada && f.envio && (
-                      <div className="mb-1 inline-block rounded-full bg-red px-2 py-0.5 text-[10px] font-bold text-white"
-                        title={`Se envió «${f.envio.solucion ?? "solución"}» el ${new Date(f.envio.en).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${f.envio.usuario ? ` (${f.envio.usuario.split("@")[0]})` : ""} y la transportadora la rechazó: Effi la devolvió a «Pendiente de solución». Envía otra solución.`}>
-                        ⛔ Solución rechazada
+                    {f.rechazada && (
+                      <div className="mb-1.5">
+                        <div className="inline-block rounded-full bg-red px-2 py-0.5 text-[10px] font-bold text-white"
+                          title={f.envio
+                            ? `Se envió «${f.envio.solucion ?? "solución"}» el ${fechaHora(f.envio.en)}${f.envio.usuario ? ` (${f.envio.usuario.split("@")[0]})` : ""} y la transportadora la rechazó${f.rechazo?.en ? ` el ${fechaHora(f.rechazo.en)}` : ""}: Effi la devolvió a «Pendiente de solución». Envía otra solución.`
+                            : `La transportadora rechazó «${f.rechazo?.solucion ?? "la solución"}»${f.rechazo?.en ? ` el ${fechaHora(f.rechazo.en)}` : ""}: Effi la devolvió a «Pendiente de solución». Envía otra solución.`}>
+                          ⛔ Solución rechazada
+                        </div>
+                        {/* El motivo va completo y tal como lo escribe Effi (con sus saltos de línea y mayúsculas). */}
+                        <div className="mt-1 rounded-lg border-l-2 border-red bg-red/10 px-2 py-1 text-[11px] leading-snug whitespace-normal">
+                          {f.rechazo?.motivo
+                            ? <><span className="block text-[10px] font-semibold text-red">Motivo del rechazo en Effi</span><span className="whitespace-pre-wrap break-words">{f.rechazo.motivo}</span></>
+                            : <span className="text-muted">{f.rechazo ? "Effi no trae el motivo de este rechazo" : "El motivo llega de Effi en unos minutos"}</span>}
+                        </div>
                       </div>
                     )}
                     <div className="font-semibold md:truncate" title={f.novedad ?? ""}>{f.novedad}</div>

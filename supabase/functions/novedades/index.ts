@@ -6,6 +6,9 @@
 // POST /functions/v1/novedades?accion=catalogo         ← cron diario
 //   Aprende el catálogo de soluciones de cada transportadora (la API de Effi no lo trae) del historial de soluciones de
 //   los últimos 60 días: id, nombre y si pide nueva entrega (fecha, quién recibe, dirección y teléfono).
+// POST /functions/v1/novedades?accion=rechazos         ← cron cada 5 minutos
+//   Guarda en novedad_rechazos por qué la transportadora rechazó la solución de las novedades que siguen pendientes
+//   (comentario_rechazar), con el texto exacto de Effi (2-dic-2026).
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -122,6 +125,53 @@ async function catalogo() {
   return resumen;
 }
 
+// Fechas de Effi: UTC sin zona ("2026-12-02 21:53:15").
+const utc = (f: unknown) => (f ? `${String(f).replace(' ', 'T')}Z` : null);
+// Motivos de rechazo: soluciones rechazadas (est_gestion 3) de novedades pendientes de solución (est_novedad 1). Los textos van
+// tal como los da Effi: sin recortar ni cambiar.
+async function rechazos() {
+  const keys: { slug: string; api_key: string }[] = await rpc('effi_get_api_keys', {});
+  const cuentas: { slug: string }[] = await tabla('effi_accounts?select=slug&tipo=eq.tienda&activa=eq.true');
+  const hoy = Date.now();
+  const desde = new Date(hoy - 30 * DAY_MS).toISOString().slice(0, 10), hasta = new Date(hoy + DAY_MS).toISOString().slice(0, 10);
+  const resumen: Json = {};
+  await Promise.all(cuentas.map(async ({ slug }) => {
+    const key = keys.find((k) => k.slug === slug)?.api_key;
+    if (!key) return;
+    try {
+      const filas: Json[] = [];
+      for (let p = 1, total = 1; p <= total && p <= 10; p++) {
+        if (p > 1) await sleep(MIN_GAP_MS);
+        const qs = new URLSearchParams({ est_gestion: '3', est_novedad: '1', desde, hasta, por_pagina: '100', pagina: String(p) });
+        const res = await fetch(`${EFFI_API}/gestion_novedad_guia_transporte?${qs}`, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+        const j = await res.json().catch(() => null);
+        if (!res.ok || !j?.ok) throw new Error(`HTTP ${res.status}: ${j?.mensaje ?? 'sin respuesta'}`);
+        total = Number(j.paginacion?.total_paginas ?? 1);
+        for (const g of j.data ?? []) {
+          // Por si Effi ignora un filtro (ya ha pasado con otros servicios).
+          if (Number(g.est_gestion) !== 3 || Number(g.est_novedad) !== 1) continue;
+          filas.push({
+            cuenta: slug, empresa: Number(g.empresa), novedad: Number(g.id), id_gestion: Number(g.id_gestion), guia: g.guia_novedad ?? null,
+            transportadora_efficommerce: Number(g.transportadora_efficommerce) || null, nombre_transportadora: g.nombre_transportadora_efficommerce ?? null,
+            nombre_solucion: g.nombre_solucion ?? null, gestion: g.gestion ?? null, motivo: g.comentario_rechazar ?? null,
+            respuesta_api: g.response_api == null ? null : typeof g.response_api === 'string' ? g.response_api : JSON.stringify(g.response_api),
+            enviada_en: utc(g.fecha_trans_gestion), rechazada_en: utc(g.fecha_rechazar_gestion), visto_en: new Date().toISOString(),
+          });
+        }
+      }
+      if (filas.length) {
+        await tabla('novedad_rechazos?on_conflict=cuenta,empresa,novedad,id_gestion', {
+          method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(filas),
+        });
+      }
+      resumen[slug] = filas.length;
+    } catch (err) {
+      resumen[slug] = { error: String(err) };
+    }
+  }));
+  return resumen;
+}
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 Deno.serve(async (req) => {
@@ -137,7 +187,8 @@ Deno.serve(async (req) => {
       return json(200, { ok: true, resultado: await enviar(id) });
     }
     if (accion === 'catalogo') return json(200, { ok: true, resultado: await catalogo() });
-    return json(400, { ok: false, mensaje: 'accion=enviar|catalogo' });
+    if (accion === 'rechazos') return json(200, { ok: true, resultado: await rechazos() });
+    return json(400, { ok: false, mensaje: 'accion=enviar|catalogo|rechazos' });
   } catch (e) {
     return json(500, { ok: false, mensaje: String(e) });
   }
