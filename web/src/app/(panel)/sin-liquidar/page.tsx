@@ -3,6 +3,9 @@ import { leerFiltros, rpcArgs } from "@/lib/filtros";
 import { dinero, entero, fechaHora, mensajeError } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
+import { GuiasProveedorPanel } from "@/components/guias-proveedor";
+import type { GuiaProveedor } from "@/lib/guias-proveedor";
+import { enDemo } from "@/lib/demo-server";
 import { Kpi, Panel, TablaScroll, Vacio } from "@/components/ui";
 
 type SinLiq = { cuenta: string; guia: string | null; transportadora: string | null; destino: string; fecha_entrega: string | null; dias: number | null; valor_recaudo: number | null };
@@ -11,7 +14,11 @@ export default async function SinLiquidarPage({ searchParams }: PageProps<"/sin-
   await exigirModulo("dinero");
   const f = leerFiltros(await searchParams);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("kpi_sin_liquidar", rpcArgs(f));
+  const demo = await enDemo();
+  const [{ data, error }, { data: proveedor }] = await Promise.all([
+    supabase.rpc("kpi_sin_liquidar", rpcArgs(f)),
+    demo ? Promise.resolve({ data: [] }) : supabase.rpc("guias_proveedor_lista"),
+  ]);
   const filas = (data ?? []) as SinLiq[];
   const porCuenta = Object.groupBy(filas, (r) => r.cuenta);
 
@@ -23,6 +30,7 @@ export default async function SinLiquidarPage({ searchParams }: PageProps<"/sin-
         f={f}
       />
       {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
+      <GuiasProveedorPanel inicial={(proveedor ?? []) as GuiaProveedor[]} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         {Object.entries(porCuenta).map(([c, rs]) => {
           const atrasadas = (rs ?? []).filter((r) => Number(r.dias) > 1).length;
