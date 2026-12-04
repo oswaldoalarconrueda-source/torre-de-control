@@ -179,13 +179,16 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
   const sig = cfg && modo !== "apagado" && modo !== "vigilar" ? proxima(zona, cfg.cada_min, cfg.cortes, cfg.antes_min) : null;
 
   // La vigilancia corre en Supabase; la pantalla se refresca sola cada minuto (y además cuando ValerIA hace algo, desde
-  // FlujoAgente). En una pestaña escondida no se refresca: se pone al día apenas vuelve a verse.
+  // FlujoAgente). En una pestaña escondida no se refresca: se pone al día apenas vuelve a verse. El historial no se refresca:
+  // esos días ya pasaron y son miles de órdenes (3-dic-2026).
+  const historial = !!rango;
   useEffect(() => {
+    if (historial) return;
     const t = setInterval(() => { if (!document.hidden) router.refresh(); }, 60_000);
     const alVolver = () => { if (!document.hidden) router.refresh(); };
     document.addEventListener("visibilitychange", alVolver);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", alVolver); };
-  }, [router]);
+  }, [router, historial]);
 
   // Una orden sin remisión solo es alerta cuando pasa el tiempo de espera (normalmente se convierte en minutos).
   const atrasada = (o: OrdenAuto) => o.estado === "sin_remision" && o.minutos >= alerta;

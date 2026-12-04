@@ -1,6 +1,6 @@
 import { exigirModulo } from "@/lib/supabase/server";
 import { etiquetaRango, hoyBogota } from "@/lib/filtros";
-import { dinero, entero } from "@/lib/formato";
+import { dinero, entero, mensajeError } from "@/lib/formato";
 import { Dato, Linea, type DatosComisiones } from "@/components/comisiones-proveeduria";
 import { EncabezadoComisiones, leerComisiones } from "@/components/encabezado-comisiones";
 import { BuzonLiquidacion } from "@/components/buzon-liquidacion";
@@ -38,7 +38,7 @@ export default async function LiquidacionPage({ searchParams }: PageProps<"/prov
     <div className="pt-8 space-y-4">
       <EncabezadoComisiones actual="liquidacion" ruta="/proveeduria/liquidacion" cuentas={cuentas} cuenta={cuenta} desde={desde} hasta={hasta} sinPeriodo={!filtrado}
         subtitulo="Liquidación de la comisión del administrador" />
-      {error && <div className="card p-6 text-sm text-red">No se pudieron calcular los totales: {error.message}</div>}
+      {error && <div className="card p-6 text-sm text-red">No se pudieron calcular los totales: {mensajeError(error.message)}</div>}
       {!filtrado && <div className="card p-2"><Vacio>Elige la empresa y el periodo en el calendario para ver los totales a liquidar.</Vacio></div>}
       {t && datos && (
         <>

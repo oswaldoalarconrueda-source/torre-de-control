@@ -89,3 +89,10 @@ export const nombreCentro = (c: string | null | undefined) => {
   const t = (c ?? "").trim();
   return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t;
 };
+
+// Error de la base para mostrar en pantalla. Cuando la base no responde (reinicio, saturada), Supabase devuelve la página
+// HTML de Cloudflare entera («520», «521»…) o un tiempo agotado: se dice qué pasó en vez de mostrar ese código (3-dic-2026).
+export const mensajeError = (m: string) =>
+  /<!doctype|<html|fetch failed|statement timeout|connection|schema cache|^\s*$/i.test(m)
+    ? "La base de datos no respondió. Espera un minuto y vuelve a cargar la página."
+    : m;

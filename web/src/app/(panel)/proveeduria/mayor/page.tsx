@@ -1,6 +1,6 @@
 import { exigirModulo } from "@/lib/supabase/server";
 import { etiquetaRango, hoyBogota } from "@/lib/filtros";
-import { dinero, entero } from "@/lib/formato";
+import { dinero, entero, mensajeError } from "@/lib/formato";
 import { Dato, Linea } from "@/components/comisiones-proveeduria";
 import { ComisionesMayor, type DatosMayor } from "@/components/comisiones-mayor";
 import { EncabezadoComisiones, leerComisiones } from "@/components/encabezado-comisiones";
@@ -38,7 +38,7 @@ export default async function MayorPage({ searchParams }: PageProps<"/proveeduri
       <EncabezadoComisiones actual="mayor" ruta="/proveeduria/mayor" cuentas={cuentas} cuenta={cuenta} desde={desde} hasta={hasta}
         subtitulo="Comisión del administrador por las ventas por mayor pagas, desde el Excel revisado" />
       {puede && <SubirExcelMayor cuenta={cuenta} />}
-      {error && <div className="card p-6 text-sm text-red">No se pudo calcular la comisión por mayor: {error.message}</div>}
+      {error && <div className="card p-6 text-sm text-red">No se pudo calcular la comisión por mayor: {mensajeError(error.message)}</div>}
       {t && datos && (
         t.remisiones > 0 ? (
           <>

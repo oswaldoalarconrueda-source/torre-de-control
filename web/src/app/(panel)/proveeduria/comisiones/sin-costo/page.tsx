@@ -1,5 +1,5 @@
 import { exigirModulo } from "@/lib/supabase/server";
-import { dinero, entero } from "@/lib/formato";
+import { dinero, entero, mensajeError } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
 import { EncabezadoComisiones, leerComisiones } from "@/components/encabezado-comisiones";
 import { Panel, TablaScroll, Vacio } from "@/components/ui";
@@ -20,7 +20,7 @@ export default async function SinCostoPage({ searchParams }: PageProps<"/proveed
     <div className="pt-8 space-y-4">
       <EncabezadoComisiones actual="sin-costo" ruta="/proveeduria/comisiones/sin-costo" cuentas={cuentas} cuenta={cuenta} desde={desde} hasta={hasta} sinCosto={filas.length}
         subtitulo="Remisiones pagadas con el costo manual en 0 en Effi: no entran en la comisión" />
-      {error && <div className="card p-6 text-sm text-red">No se pudo traer la lista: {error.message}</div>}
+      {error && <div className="card p-6 text-sm text-red">No se pudo traer la lista: {mensajeError(error.message)}</div>}
       <Panel titulo={`${entero(filas.length)} ${filas.length === 1 ? "remisión" : "remisiones"} sin costo`}
         detalle={filas.length ? `Suman ${$(total)} de total neto. No se pagan: no entran en la comisión del administrador.` : undefined}>
         {filas.length ? (

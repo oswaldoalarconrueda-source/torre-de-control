@@ -8,6 +8,7 @@ import { AvisoOficina } from "@/components/aviso-oficina";
 import { enDemo } from "@/lib/demo-server";
 import { EstadisticasOficina, type Estadisticas } from "@/components/estadisticas-oficina";
 import { CuadreHoy, CuadreTablas, QuienHizoQue, ResumenOficina, type Cuadre, type PorUsuario } from "@/components/cuadre-oficina";
+import { mensajeError } from "@/lib/formato";
 
 // 🏤 Disponible en oficina como CRM: cuadre de hoy arriba, lista para llamar (lo más nuevo arriba) y, al final,
 // el cuadre diario, el resultado por día de llegada y la estadística de llamadas.
@@ -44,7 +45,7 @@ export default async function OficinaPage({ searchParams }: PageProps<"/oficina"
         f={f}
       />
       {!demo && <AvisoOficina />}
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
       {/* "Hoy en la oficina" solo cuando el rango llega hasta hoy. */}
       {cuadre && conHoy && <CuadreHoy c={cuadre as Cuadre} />}
       {cuadre && <ResumenOficina c={cuadre as Cuadre} periodo={periodo} />}

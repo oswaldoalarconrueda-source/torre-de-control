@@ -3,7 +3,7 @@ import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { veEquipo } from "@/lib/modulos";
 import { hoyBogota, leerFiltros, rpcArgs } from "@/lib/filtros";
 import { enDemo } from "@/lib/demo-server";
-import { entero, pct } from "@/lib/formato";
+import { entero, pct, mensajeError } from "@/lib/formato";
 import { infoCuenta, type Semaforo } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { Barra, Chip, Kpi, Panel, TablaScroll, Vacio } from "@/components/ui";
@@ -84,7 +84,7 @@ export default async function NovedadesPage({ searchParams }: PageProps<"/noveda
     <>
       <Encabezado titulo="⚠️ Novedades" subtitulo="Novedades que requieren solución de la tienda, creadas en el periodo. Recuperada = la guía terminó entregada." f={f} />
       <Vistas vista="analisis" c={cuenta} />
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi acento etiqueta="Guías con novedad" valor={entero(total)} />

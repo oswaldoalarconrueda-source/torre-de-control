@@ -6,6 +6,7 @@ import { SelectorPlataforma, leerPlataforma } from "@/components/selector-plataf
 import { enDemo } from "@/lib/demo-server";
 import { conDropi, conSmart } from "@/lib/dropi";
 import { GlobalVista, type DatosGlobal, type FilaMes } from "@/components/global-vista";
+import { mensajeError } from "@/lib/formato";
 
 // 🌎 Global, como en el Dashboard Joalix: todos los países (o los que elijas) juntos para el mismo calendario.
 // Es la única pantalla que suma países: las cantidades se suman tal cual y los montos tras pasarlos a una moneda.
@@ -48,7 +49,7 @@ export default async function GlobalPage({ searchParams }: PageProps<"/global">)
         varios
       />
       {hayDropi && !demo && <div className="mb-3 flex justify-end"><SelectorPlataforma sp={sp} actual={plataforma} aUnClic={aUnClic} conSmart={haySmart} /></div>}
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
       {act && (
         <GlobalVista
           key={`${cuentas.join(",")}|${f.desde}|${hasta}|${plataforma}`}

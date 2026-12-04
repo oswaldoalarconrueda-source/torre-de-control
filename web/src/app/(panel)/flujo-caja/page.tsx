@@ -1,6 +1,6 @@
 import { createClient, exigirSocio } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros, type Filtros } from "@/lib/filtros";
-import { diaCorto, entero } from "@/lib/formato";
+import { diaCorto, entero, mensajeError } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { AdsVsIngreso } from "@/components/charts";
@@ -44,7 +44,7 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
         f={f}
         inicio={INICIO}
       />
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
 
       <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         <Kpi etiqueta="Ingreso neto wallet" valor={plata(t.neto)} nota={`${entero(t.guias)} guías liquidadas · recaudo ${plata(t.recaudo)}`} acento />

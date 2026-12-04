@@ -1,6 +1,7 @@
 import { exigirModulo } from "@/lib/supabase/server";
 import { ComisionesProveeduria, type DatosComisiones } from "@/components/comisiones-proveeduria";
 import { EncabezadoComisiones, leerComisiones } from "@/components/encabezado-comisiones";
+import { mensajeError } from "@/lib/formato";
 
 // 💼 Comisiones de la proveeduría: la liquidación que se hacía en Excel cada mes, una empresa a la vez (nunca se suman).
 export default async function ComisionesPage({ searchParams }: PageProps<"/proveeduria/comisiones">) {
@@ -13,7 +14,7 @@ export default async function ComisionesPage({ searchParams }: PageProps<"/prove
     <div className="pt-8 space-y-4">
       <EncabezadoComisiones actual="comisiones" ruta="/proveeduria/comisiones" cuentas={cuentas} cuenta={cuenta} desde={desde} hasta={hasta} sinCosto={datos?.sin_costo}
         subtitulo="Comisión del administrador sobre las ventas por dropshipping ya liquidadas en la wallet" />
-      {error && <div className="card p-6 text-sm text-red">No se pudieron calcular las comisiones: {error.message}</div>}
+      {error && <div className="card p-6 text-sm text-red">No se pudieron calcular las comisiones: {mensajeError(error.message)}</div>}
       {datos && <ComisionesProveeduria cuenta={cuenta} datos={datos} verSinCosto={`/proveeduria/comisiones/sin-costo?c=${cuenta}&d=${desde}&h=${hasta}`} />}
     </div>
   );

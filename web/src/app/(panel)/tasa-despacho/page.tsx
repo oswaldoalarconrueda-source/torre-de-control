@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros } from "@/lib/filtros";
-import { diaCorto, entero } from "@/lib/formato";
+import { diaCorto, entero, mensajeError } from "@/lib/formato";
 import { infoCuenta, ordenCuenta, type Semaforo } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { TasaDespacho } from "@/components/tasa-despacho-grafica";
@@ -50,7 +50,7 @@ export default async function TasaDespachoPage({ searchParams }: PageProps<"/tas
         f={{ ...f, cuentas: [cuenta] }}
         soloCuentas={cuentas.length ? cuentas : undefined}
       />
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
 
       {dias.length ? (
         <>

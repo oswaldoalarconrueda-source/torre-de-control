@@ -2,7 +2,7 @@ import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { veEquipo } from "@/lib/modulos";
 import { leerFiltros } from "@/lib/filtros";
 import { infoCuenta } from "@/lib/paises";
-import { haceCuanto } from "@/lib/formato";
+import { haceCuanto, mensajeError } from "@/lib/formato";
 import { Encabezado } from "@/components/encabezado";
 import { CrmOficina, type GuiaOficina } from "@/components/crm-oficina";
 
@@ -35,7 +35,7 @@ export default async function OficinaOthersPage({ searchParams }: PageProps<"/of
         {ultima?.actualizado_en ? <> (última carga {haceCuanto(ultima.actualizado_en as string)})</> : null}.
         {sinContacto > 0 && <span className="text-amber"> {sinContacto} sin teléfono: vuelve a cargar el archivo de órdenes para traer el contacto.</span>}
       </p>
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
       <CrmOficina key={cuenta} cuenta={cuenta} guias={guias} verEquipo={veEquipo(u)} desde={f.desde} hasta={f.hasta} plataforma={nombre} />
     </>
   );

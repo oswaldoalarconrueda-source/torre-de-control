@@ -1,6 +1,6 @@
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { leerFiltros, rpcArgs } from "@/lib/filtros";
-import { dias, dinero, entero, fechaHora } from "@/lib/formato";
+import { dias, dinero, entero, fechaHora, mensajeError } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { Panel, TablaScroll, Vacio } from "@/components/ui";
@@ -31,7 +31,7 @@ export default async function DineroPage({ searchParams }: PageProps<"/dinero">)
   return (
     <>
       <Encabezado titulo="💰 Wallet y PyG Effi" subtitulo="Movimientos del wallet de Effi por fecha del movimiento. Cada país en su moneda; los retiros van aparte (caja), fuera del PyG." f={f} />
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
       {!cuentas.length && !error && <div className="card p-6"><Vacio>Sin movimientos de wallet en este periodo.</Vacio></div>}
 
       <div className="grid lg:grid-cols-2 xl:grid-cols-3 gap-3">

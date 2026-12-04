@@ -1,6 +1,6 @@
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { leerFiltros, rpcArgs } from "@/lib/filtros";
-import { dinero, entero, fechaHora } from "@/lib/formato";
+import { dinero, entero, fechaHora, mensajeError } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { Kpi, Panel, TablaScroll, Vacio } from "@/components/ui";
@@ -22,7 +22,7 @@ export default async function SinLiquidarPage({ searchParams }: PageProps<"/sin-
         subtitulo="Guías entregadas sin recaudo acreditado en el wallet, sin excepción por días de rezago (regla de tu dashboard). Más de 1 día suele ser para reclamar al asesor de Effi."
         f={f}
       />
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         {Object.entries(porCuenta).map(([c, rs]) => {
           const atrasadas = (rs ?? []).filter((r) => Number(r.dias) > 1).length;

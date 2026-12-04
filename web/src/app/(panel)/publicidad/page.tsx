@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { createClient, exigirSocio } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros, type Filtros } from "@/lib/filtros";
-import { diaCorto, entero, haceCuanto, pct } from "@/lib/formato";
+import { diaCorto, entero, haceCuanto, pct, mensajeError } from "@/lib/formato";
 import { infoCuenta, ordenCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { GastoPorDia } from "@/components/charts";
@@ -143,7 +143,7 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
         varios
         inicio={INICIO_PUBLICIDAD}
       />
-      {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         <Kpi

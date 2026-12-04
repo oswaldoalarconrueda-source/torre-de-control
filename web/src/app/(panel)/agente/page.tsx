@@ -6,6 +6,7 @@ import { Agente, type DatosAuto, type Transportes } from "@/components/agente";
 import { FabricaAgente, type DatosFabrica } from "@/components/fabrica-agente";
 import { HuellaGuias } from "@/components/alerta-huella";
 import type { AccionReciente, ConvenioSugerido, ExtraOrden, ParametrosPropuesta } from "@/components/orden-effi";
+import { mensajeError } from "@/lib/formato";
 
 // Primer día con órdenes en la vigilancia del agente.
 const INICIO_AGENTE = "2026-10-01";
@@ -57,19 +58,8 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
     rango ? Promise.resolve({ data: null }) : supabase.rpc("auto_convenio_sugerido", { p_cuenta: cuenta }),
   ]);
   const pais = infoCuenta(cuenta);
-  // Historial: una semana de Colombia son ~2.200 órdenes (5 MB). A la pantalla solo va lo que muestra la tabla: el
-  // resumen del plan y la dirección, sin los cuerpos completos que se enviaron a Effi.
-  const datos = rango && data ? {
-    ...(data as DatosAuto),
-    ordenes: (data as DatosAuto).ordenes.map((o) => ({
-      ...o,
-      plan: o.plan ? {
-        resumen: o.plan.resumen, remision_existente: o.plan.remision_existente,
-        remision: o.plan.remision ? { direccion_cliente: o.plan.remision.direccion_cliente } : undefined,
-        guia: o.plan.guia ? { direccion_destinatario: o.plan.guia.direccion_destinatario } : undefined,
-      } : null,
-    })),
-  } : data ? {
+  // Historial: auto_lista ya manda el plan resumido y, pasadas las 300 órdenes que muestra la tabla, solo lo de los contadores.
+  const datos = rango && data ? (data as DatosAuto) : data ? {
     // En vivo la ventana se cuenta en horas: se quita lo de antes del primer día del rango, en hora del país.
     ...(data as DatosAuto),
     ordenes: (data as DatosAuto).ordenes.filter((o) => new Intl.DateTimeFormat("en-CA", { timeZone: pais.zona }).format(new Date(o.fecha)) >= desde),
@@ -116,7 +106,7 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
         </div>
       ) : (
         <>
-          {error && <p className="text-sm text-red mb-4">{error.message}</p>}
+          {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
           {datos && <Agente key={`${cuenta}-${desde}-${hasta}`} cuenta={cuenta} datos={datos} transportes={(config?.transportes ?? {}) as Transportes}
             fabrica={fabrica as DatosFabrica | null} rango={rango}
             extra={(extra ?? {}) as Record<string, ExtraOrden>} acciones={(acciones ?? {}) as Record<string, AccionReciente>}
