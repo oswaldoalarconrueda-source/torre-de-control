@@ -12,6 +12,11 @@ type Alerta = {
   recaudo: number; flete: number; estado: string | null; remision: number | null; centro: string | null; relacion: string | null;
   decision: string | null; decision_por: string | null; decision_en: string | null; error: string | null; anulable?: boolean;
 };
+// Remisión sin orden de venta que el agente no le hizo guía porque el flete cotizado en Effi es alto (4-dic-2026).
+type Retenida = {
+  sucursal: number; id: number; transportadora: number; flete: number; recaudo: number; ciudad: string | null; cliente: string | null;
+  opciones: { id: number; nombre: string; flete: number; dias: number | null }[];
+};
 type Datos = { pendientes: Alerta[]; anuladas: Alerta[]; aprobadas: Alerta[] };
 
 const cuando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
@@ -24,17 +29,31 @@ export function FleteAlto({ cuenta, onCambio, onPendientes }: { cuenta: string; 
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [retenidas, setRetenidas] = useState<Retenida[]>([]);
+
   const cargar = useCallback(async () => {
-    const { data } = await createClient().rpc("auto_fletes_lista", { p_cuenta: cuenta });
+    const supabase = createClient();
+    const [{ data }, { data: previas }] = await Promise.all([
+      supabase.rpc("auto_fletes_lista", { p_cuenta: cuenta }), supabase.rpc("auto_fletes_retenidos", { p_cuenta: cuenta }),
+    ]);
     if (data) setDatos(data as Datos);
+    if (previas) setRetenidas((previas as { remisiones: Retenida[] }).remisiones);
   }, [cuenta]);
   // ValerIA muestra cuántas guías esperan decisión en su filtro «Flete alto» (24-nov-2026).
-  useEffect(() => { if (datos) onPendientes?.(datos.pendientes.length); }, [datos, onPendientes]);
+  useEffect(() => { if (datos) onPendientes?.(datos.pendientes.length + retenidas.length); }, [datos, retenidas, onPendientes]);
   useEffect(() => {
     const inicio = setTimeout(cargar, 0);
     const t = setInterval(cargar, 60_000);
     return () => { clearTimeout(inicio); clearInterval(t); };
   }, [cargar]);
+
+  // Remisión retenida: con transportadora, el agente le hace la guía en su próxima vuelta; sin ella, no se envía.
+  async function decidir(x: Retenida, transportadora: number | null) {
+    setConfirmar(null); setOcupada(`rv-${x.id}`); setError(null);
+    const { error: e } = await createClient().rpc("auto_flete_previo_decidir", { p_cuenta: cuenta, p_sucursal: x.sucursal, p_id: x.id, p_transportadora: transportadora });
+    setOcupada(null);
+    if (e) setError(e.message); else await cargar();
+  }
 
   async function aprobar(a: Alerta) {
     const clave = `${a.sucursal}-${a.id}`;
@@ -57,14 +76,58 @@ export function FleteAlto({ cuenta, onCambio, onPendientes }: { cuenta: string; 
     onCambio();
   }
 
-  if (!datos || (!datos.pendientes.length && !datos.anuladas.length && !datos.aprobadas.length)) return null;
+  if (!datos || (!retenidas.length && !datos.pendientes.length && !datos.anuladas.length && !datos.aprobadas.length)) return null;
   return (
     <div className="card border border-amber/50 p-4 space-y-3" style={{ background: "linear-gradient(90deg, rgb(245 166 35 / 0.08), transparent)" }}>
       <div>
-        <div className="font-semibold text-amber">💸 Flete alto: {entero(datos.pendientes.length)} {datos.pendientes.length === 1 ? "guía por revisar" : "guías por revisar"}</div>
+        <div className="font-semibold text-amber">💸 Guías y remisiones sin orden: {entero(datos.pendientes.length + retenidas.length)} por revisar</div>
         <div className="text-xs text-muted">Con recaudo menor de {dinero(150000, cuenta)} y flete mayor de {dinero(30000, cuenta)}: el flete es costoso y debe intervenir una persona.</div>
       </div>
       {error && <p className="text-sm text-red">{error}</p>}
+
+      {retenidas.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-xs font-semibold">Remisiones sin orden: todavía no tienen guía</div>
+          {retenidas.map((x) => {
+            const clave = `rv-${x.id}`;
+            const escogida = x.opciones.find((t) => confirmar === `${clave}-${t.id}`);
+            return (
+              <div key={`${x.sucursal}-${x.id}`} className="rounded-xl border border-line bg-bg/60 p-3 space-y-2">
+                <div>
+                  <div className="text-sm font-semibold">Remisión {x.id} · {x.ciudad ?? "—"}</div>
+                  <div className="text-[11px] text-muted">{x.cliente ?? "—"} · <span className="num">{dinero(x.recaudo, cuenta)}</span> a recaudar</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {escogida ? (
+                    <>
+                      <span className="text-xs text-muted">¿Hacer la guía por {escogida.nombre} con flete de {dinero(escogida.flete, cuenta)}?</span>
+                      <button onClick={() => decidir(x, escogida.id)} className="rounded-full bg-green px-3 py-1.5 text-xs font-bold text-black">Sí, hacerla</button>
+                      <button onClick={() => setConfirmar(null)} className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-text">No</button>
+                    </>
+                  ) : confirmar === `${clave}-no` ? (
+                    <>
+                      <span className="text-xs text-muted">¿No enviarla? El agente no le hará guía. La remisión la anulas tú en Effi.</span>
+                      <button onClick={() => decidir(x, null)} className="rounded-full bg-red px-3 py-1.5 text-xs font-bold text-white">Sí, no enviar</button>
+                      <button onClick={() => setConfirmar(null)} className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-text">No</button>
+                    </>
+                  ) : (
+                    <>
+                      {x.opciones.map((t) => (
+                        <button key={t.id} onClick={() => setConfirmar(`${clave}-${t.id}`)} disabled={!!ocupada}
+                          className="rounded-full border border-green/50 bg-green/10 px-3 py-1.5 text-xs font-semibold text-green hover:bg-green/20 disabled:opacity-60">
+                          {t.nombre} · <span className="num">{dinero(t.flete, cuenta)}</span>{t.id === x.transportadora ? " 🤖" : ""}
+                        </button>
+                      ))}
+                      <button onClick={() => setConfirmar(`${clave}-no`)} disabled={!!ocupada}
+                        className="rounded-full border border-red/50 bg-red/10 px-3 py-1.5 text-xs font-semibold text-red hover:bg-red/20 disabled:opacity-60">No enviar</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {datos.pendientes.length > 0 && (
         <div className="space-y-2">

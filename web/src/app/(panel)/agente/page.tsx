@@ -2,7 +2,7 @@ import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros, rangoActivo, rangosRapidos, sumarDias } from "@/lib/filtros";
 import { infoCuenta, nombreAgente, ordenCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
-import { Agente, type DatosAuto, type Transportes } from "@/components/agente";
+import { Agente, type DatosAuto, type FleteRetenido, type Transportes } from "@/components/agente";
 import { FabricaAgente, type DatosFabrica } from "@/components/fabrica-agente";
 import { HuellaGuias } from "@/components/alerta-huella";
 import type { AccionReciente, ConvenioSugerido, ExtraOrden, ParametrosPropuesta } from "@/components/orden-effi";
@@ -45,7 +45,7 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
     etiqueta: `${nombre ? `${nombre} · ` : ""}${desde === hasta ? fecha(desde) : `${fecha(desde)} – ${fecha(hasta)}`}${desde !== desdePedido ? " (últimos 7 días del rango)" : ""}`,
   };
   const supabase = await createClient();
-  const [{ data: config }, { data, error }, { data: fabrica }, { data: extra }, { data: acciones }, { data: propuesta }, { data: convenios }] = await Promise.all([
+  const [{ data: config }, { data, error }, { data: fabrica }, { data: extra }, { data: acciones }, { data: propuesta }, { data: convenios }, { data: retenidos }] = await Promise.all([
     supabase.from("auto_config").select("cuenta,modo,transportes:reglas->transportes").eq("cuenta", cuenta).maybeSingle(),
     supabase.rpc("auto_lista", rango ? { p_cuenta: cuenta, p_dias: 3, p_desde: desde, p_hasta: hasta } : { p_cuenta: cuenta, p_dias: dias, p_solo_abiertas: true }),
     supabase.rpc("auto_fabrica", rango ? { p_cuenta: cuenta, p_desde: desde, p_hasta: hasta } : { p_cuenta: cuenta }),
@@ -56,6 +56,8 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
     rango ? Promise.resolve({ data: null }) : supabase.rpc("auto_propuesta_flete", { p_cuenta: cuenta }),
     // Órdenes rechazadas por existencias: a qué convenio cambiarlas (o si el artículo está agotado en todos).
     rango ? Promise.resolve({ data: null }) : supabase.rpc("auto_convenio_sugerido", { p_cuenta: cuenta }),
+    // Colombia: órdenes que el agente no hizo porque Effi cotizó un flete alto; decide una persona (4-dic).
+    rango || cuenta !== "TIENDA_CO" ? Promise.resolve({ data: null }) : supabase.rpc("auto_fletes_retenidos", { p_cuenta: cuenta }),
   ]);
   const pais = infoCuenta(cuenta);
   // Historial: auto_lista ya manda el plan resumido y, pasadas las 300 órdenes que muestra la tabla, solo lo de los contadores.
@@ -111,6 +113,7 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
             fabrica={fabrica as DatosFabrica | null} rango={rango}
             extra={(extra ?? {}) as Record<string, ExtraOrden>} acciones={(acciones ?? {}) as Record<string, AccionReciente>}
             propuesta={(propuesta ?? {}) as Record<string, ParametrosPropuesta>}
+            retenidos={((retenidos as { ordenes?: Record<string, FleteRetenido> } | null)?.ordenes ?? {})}
             convenios={(convenios ?? {}) as Record<string, ConvenioSugerido>}
             huella={pais.pais === "GT" && !rango ? <HuellaGuias cuenta={cuenta} zona={pais.zona} /> : null} />}
         </>

@@ -54,6 +54,10 @@ const CONDICIONES = {
 // Transportadoras que usa el país (aprendidas de sus guías): id → nombre y cuántas guías tuvo en los últimos 10 días.
 export type Transportes = Record<string, { nombre?: string; guias?: number }>;
 type Paso = "ambas" | "remision" | "guia";
+// Colombia (4-dic-2026): orden que el agente no hizo porque el flete cotizado en Effi es alto, con lo que cobra cada
+// transportadora a ese destino. Decide una persona en «Flete alto».
+export type FleteRetenido = { transportadora: number; flete: number; recaudo: number; opciones: { id: number; nombre: string; flete: number; dias: number | null }[] };
+const SIN_RETENIDOS: Record<string, FleteRetenido> = {};
 // Lo que el agente calcula en Colombia para cada orden (plan.resumen.recomendacion).
 type Recomendacion = {
   asesora: { id: number; regla: string; deMatriz?: boolean } | null;
@@ -150,9 +154,10 @@ const ESTILO_PESTANA: Record<string, { icono: string; color: string }> = {
   periodo: { icono: "📅", color: "var(--blue-2)" },
 };
 
-export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null, huella = null, extra = {}, acciones = {}, propuesta = {}, convenios = {} }: {
+export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null, huella = null, extra = {}, acciones = {}, propuesta = {}, convenios = {}, retenidos = SIN_RETENIDOS }: {
   cuenta: string; datos: DatosAuto; transportes?: Transportes; fabrica?: DatosFabrica | null; rango?: Periodo | null; huella?: ReactNode;
   extra?: Record<string, ExtraOrden>; acciones?: Record<string, AccionReciente>; propuesta?: Record<string, ParametrosPropuesta>; convenios?: Record<string, ConvenioSugerido>;
+  retenidos?: Record<string, FleteRetenido>;
 }) {
   const router = useRouter();
   const [confirmarModo, setConfirmarModo] = useState(false);
@@ -222,13 +227,14 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
   const coincide = (o: OrdenAuto) =>
     Number(((o.plan?.resumen as Record<string, unknown> | undefined)?.recomendacion as { coincide?: number } | undefined)?.coincide) || null;
   const oficinaDeOrden = (o: OrdenAuto) => oficinaCO(o.plan?.remision?.direccion_cliente ?? (o.plan?.guia?.direccion_destinatario as unknown[] | undefined)?.[0]);
-  const vaSola = (o: OrdenAuto) => cuenta === "TIENDA_CO" && o.plan_estado === "lista" && o.decision !== "descartar" && cumpleCondicion(o) && (
+  const retenida = (o: OrdenAuto) => (o.decision === "descartar" ? undefined : retenidos[`${o.sucursal}-${o.id}`]);
+  const vaSola = (o: OrdenAuto) => cuenta === "TIENDA_CO" && !retenida(o) && o.plan_estado === "lista" && o.decision !== "descartar" && cumpleCondicion(o) && (
     (o.estado === "sin_remision" && (oficinaCO(o.plan?.remision?.direccion_cliente) !== null || !!coincide(o))) ||
     (o.estado === "sin_guia" && !!o.plan?.remision_existente && (oficinaDeOrden(o) !== null || !!coincide(o))));
   // 🤖 Agentizado (pedido del dueño, 25-nov-2026): el agente la va a crear solo en su próxima vuelta (modo automático, lista
   // y sin condición de ciudad que lo frene). En vez de «Ejecutar» sale la marca, para que nadie la haga a mano a la vez;
   // queda un enlace chico «Hacerla yo» por si una persona la necesita ya.
-  const agentizado = (o: OrdenAuto) => !rango && modo === "automatico" && o.plan_estado === "lista" && o.decision !== "descartar" &&
+  const agentizado = (o: OrdenAuto) => !rango && !retenida(o) && modo === "automatico" && o.plan_estado === "lista" && o.decision !== "descartar" &&
     o.id_remision == null && o.estado === "sin_remision" && !!o.plan?.remision && cumpleCondicion(o) && !(o.plan as { abono?: boolean } | null)?.abono;
   const [hacerYo, setHacerYo] = useState<Set<string>>(new Set());
   // Las de remisión → guía que van solas siguen en su lista (con el aviso) hasta que el agente haga la guía.
@@ -379,6 +385,10 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
         const marcas = `${t.id === rec?.asesora?.id ? " · asesora" : ""}${t.id === rec?.numeros.recomendada ? " ⭐" : ""}`;
         const matriz = ruta?.entrega != null;
         const conDatos = matriz ? ruta.flete != null : !!ruta;
+        const cotizado = retenida(o)?.opciones.find((x) => x.id === t.id);
+        if (cotizado) return { ...t, entrega: matriz ? Number(ruta!.entrega) : -1,
+          etiqueta: `${t.nombre.split(" · ")[0].replace(" EFFI", "")}${marcas} — ${matriz ? `${pct(Number(ruta!.entrega))} entrega · ` : ""}flete cotizado ${dinero(cotizado.flete, cuenta)}` };
+        if (retenida(o)) return { ...t, entrega: -2, etiqueta: `${t.nombre.split(" · ")[0].replace(" EFFI", "")}${marcas} — Effi no la cotiza a ese destino` };
         return { ...t, entrega: !conDatos ? -1 : matriz ? Number(ruta.entrega) : 100 - Number(ruta!.devol),
           etiqueta: `${t.nombre.split(" · ")[0].replace(" EFFI", "")}${marcas} — ${!conDatos ? "sin datos"
             : matriz ? `${pct(Number(ruta.entrega))} entrega · flete ${dinero(Number(ruta.flete), cuenta)}`
@@ -404,7 +414,7 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
         // Si el plan trae una transportadora con trayecto caro, queda marcada la ⭐ (la entrega en oficina no cambia).
         const estrella = t && estrellaCO(o, t);
         const direccion = o.plan?.remision?.direccion_cliente ?? (o.plan?.guia?.direccion_destinatario as unknown[] | undefined)?.[0];
-        if (estrella && !oficinaCO(direccion) && t.opciones.find((x) => x.id === delPlan)?.clase === "otro") {
+        if (estrella && !retenida(o) && !oficinaCO(direccion) && t.opciones.find((x) => x.id === delPlan)?.clase === "otro") {
           setEleccion((x) => (x.transportadora === delPlan ? { ...x, transportadora: estrella } : x));
         }
       });
@@ -478,8 +488,19 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
       p_transportadora: eleccion.paso === "remision" ? null : eleccion.transportadora,
     });
     setGuardando(null);
-    if (e) setError(e.message); else router.refresh();
+    if (e) setError(e.message); else { if (!retenida(o)) ejecutadas.current.add(clave); router.refresh(); }
   }
+  // Una persona ejecutó la orden y Effi cotizó un flete alto: no se creó y quedó en «Flete alto». Se le dice, para que no
+  // parezca que la orden desapareció. Ahí, «Ejecutar» otra vez la aprueba.
+  const ejecutadas = useRef(new Set<string>());
+  useEffect(() => {
+    for (const clave of ejecutadas.current) {
+      const f = retenidos[clave];
+      if (!f) continue;
+      ejecutadas.current.delete(clave);
+      setAviso(`La orden ${clave.split("-")[1]} no se creó: el flete cotizado es ${dinero(f.flete, cuenta)} para recaudar ${dinero(f.recaudo, cuenta)}. Quedó en «Flete alto»: ahí decides.`);
+    }
+  }, [retenidos, cuenta]);
   // Órdenes marcadas antes como "Ya está resuelta" (se arreglaron fuera de la Torre): "Volver a la lista" lo deshace. El
   // botón ya no está en Acción (pedido del dueño, 11-nov-2026: ahí solo van Ejecutar y Anular).
   async function marcarResuelta(o: OrdenAuto, resuelta: boolean) {
@@ -521,20 +542,22 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
     !pendienteResuelto(o) && !cumpleCondicion(o);
   // Deficiencia en entregas (pedido del dueño, 12-nov-2026): ciudades con muy mala efectividad donde solo se envía con pago
   // anticipado o si el cliente ya nos compró. Tienen su propio filtro y las atiende una persona.
-  const esDeficiencia = (o: OrdenAuto) => tieneCondicion(o) && o.restriccion?.tipo === "deficiencia_entregas";
+  const esDeficiencia = (o: OrdenAuto) => tieneCondicion(o) && !retenida(o) && o.restriccion?.tipo === "deficiencia_entregas";
   const conDeficiencia = ordenes.filter(esDeficiencia);
   // Flete alto (pedido del dueño, 24-nov-2026): las órdenes a ciudades con condición «flete muy alto» van primero, en su
   // propio filtro, para atenderlas antes que las demás condiciones.
-  const esFleteAlto = (o: OrdenAuto) => tieneCondicion(o) && o.restriccion?.tipo === "flete_alto";
+  // Y desde el 4-dic, las que el agente cotizó en Effi y no hizo porque el flete es alto (con o sin remisión).
+  const esRetenida = (o: OrdenAuto) => !!retenida(o) && esAbierta(o) && !remisionAnulada(o);
+  const esFleteAlto = (o: OrdenAuto) => esRetenida(o) || (tieneCondicion(o) && o.restriccion?.tipo === "flete_alto");
   const conFleteAlto = ordenes.filter(esFleteAlto);
   // Guías con flete alto que esperan que una persona las apruebe o las anule (sección FleteAlto, solo Colombia): van en el
   // mismo filtro y suman a su número.
   const [guiasFleteAlto, setGuiasFleteAlto] = useState(0);
   const conCondicionFiltro = ordenes.filter((o) => tieneCondicion(o) && !esDeficiencia(o) && !esFleteAlto(o));
-  const pendientes = ordenes.filter((o) => o.estado === "sin_remision" && !tieneError(o) && !tieneCondicion(o));
+  const pendientes = ordenes.filter((o) => o.estado === "sin_remision" && !tieneError(o) && !tieneCondicion(o) && !esRetenida(o));
   // Remisiones vigentes sin guía (si la guía falló, el error sale en rojo en Estado).
-  const porGuia = ordenes.filter((o) => o.estado === "sin_guia");
-  const conError = ordenes.filter((o) => tieneError(o) && !tieneCondicion(o));
+  const porGuia = ordenes.filter((o) => o.estado === "sin_guia" && !esRetenida(o));
+  const conError = ordenes.filter((o) => tieneError(o) && !tieneCondicion(o) && !esRetenida(o));
   // "Modificar dirección": las enviadas desde la lista (siguen sin remisión) y las que se cambiaron en Effi en las últimas 24 h.
   const conCambioDireccion = ordenes.filter((o) => (!!o.direccion_marcada && o.id_remision == null && o.estado !== "anulada") || acciones[`${o.sucursal}-${o.id}`]?.tipo === "direccion");
   // Sub-filtros de Órdenes pendientes.
@@ -553,8 +576,8 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
   ] : [
     { clave: "sin_remision", titulo: "Órdenes pendientes", filas: pendientes, vacio: "Ninguna orden pendiente.", conRemision: false, conGuia: false,
       texto: "Órdenes de venta vigentes que todavía no tienen remisión. Salen de aquí apenas se remisionan (las haga el agente o una persona)." },
-    { clave: "flete_alto", titulo: "Flete alto", filas: conFleteAlto, vacio: "Ninguna orden a ciudades con flete muy alto.", conRemision: false, conGuia: false,
-      texto: "Órdenes a ciudades con flete muy alto: no se hacen solas, una persona decide con «Ejecutar» si se envían. Debajo, las guías con flete alto que esperan aprobar o anular." },
+    { clave: "flete_alto", titulo: "Flete alto", filas: conFleteAlto, vacio: "Ninguna orden con flete alto.", conRemision: false, conGuia: false,
+      texto: "El agente cotiza el flete en Effi antes de hacer la guía. Si es alto no la hace y la deja aquí con lo que cobra cada transportadora: decide una persona, con «Ejecutar» (por la que escoja) o anulando la orden. También salen las ciudades marcadas con flete muy alto." },
     { clave: "guia", titulo: "Remisiones pendientes por guía", filas: porGuia, vacio: "Ninguna remisión esperando guía.", conRemision: true, conGuia: false,
       texto: "Remisiones ya hechas que solo esperan la guía." },
     { clave: "errores", titulo: "Órdenes con errores", filas: conError, vacio: "Sin errores: todas las órdenes van bien.", conRemision: false, conGuia: false,
@@ -614,7 +637,11 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
       // ruta, el promedio de la wallet en el departamento o el de la propuesta logística.
       const recaudo = o.recaudo !== false;
       const devDe = () => p?.flete_dev ?? p?.flete_dev_depto ?? null;
-      const flete: FleteOpcion | null = p?.flete != null
+      const cotizado = retenida(o)?.opciones.find((x) => x.id === id);
+      const flete: FleteOpcion | null = cotizado ? { ida: cotizado.flete, dev: devDe(), fuente: "cotizado en Effi" }
+        // Retenida: la que Effi no cotizó no llega a ese destino; un flete estimado la haría ver barata.
+        : retenida(o) ? null
+        : p?.flete != null
         ? { ida: Number(p.flete), dev: p.flete_dev != null ? Number(p.flete_dev) : devDe(), fuente: `real · ${entero(p.flete_n ?? 0)} ${p.flete_n === 1 ? "guía" : "guías"}` }
         : m?.flete != null ? { ida: Number(m.flete), dev: devDe(), fuente: "matriz Effi" }
         : p?.flete_depto != null ? { ida: Number(p.flete_depto), dev: devDe(), fuente: "prom. depto" }
@@ -930,6 +957,19 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
                         <div key={i}>{x.nombre}{x.cantidad != null ? ` · ${entero(x.cantidad)} ${x.cantidad === 1 ? "unidad" : "unidades"}` : ""}</div>
                       ))}
                     </div>
+                    {(() => {
+                      const f = s.clave === "flete_alto" ? retenida(o) : undefined;
+                      if (!f) return null;
+                      const barata = [...f.opciones].sort((a, b) => a.flete - b.flete)[0];
+                      return (
+                        <div className="mt-1 text-[11px] font-semibold text-red">
+                          💸 {f.opciones.find((x) => x.id === f.transportadora)?.nombre ?? "La transportadora"} cobra {dinero(f.flete, cuenta)} para recaudar {dinero(f.recaudo, cuenta)} ({pct((f.flete / f.recaudo) * 100)} de la venta). No se ha hecho la guía.
+                          {barata && barata.id !== f.transportadora
+                            ? <div className="text-green">Más barata: {barata.nombre}, {dinero(barata.flete, cuenta)}</div>
+                            : <div className="text-muted">{f.opciones.length > 1 ? "Es la más barata de las que llegan" : "Es la única que cotiza a ese destino"}</div>}
+                        </div>
+                      );
+                    })()}
                     {(s.clave === "condicion" || s.clave === "deficiencia") && o.restriccion && (
                       <div className="mt-1 text-[11px] font-semibold text-amber">📍 {o.restriccion.lugar}: {o.restriccion.motivo}</div>
                     )}
@@ -1009,15 +1049,17 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
                                           return { t, ruta, orden: ORDEN_TRAYECTO[ruta?.clase ?? "sin"] };
                                         }).sort((a, b) => a.orden - b.orden).map(({ t, ruta }) => {
                                           const elegida = eleccion.transportadora === t.id;
-                                          const real = tray?.fletes?.find((x) => x.id === t.id);
+                                          const cot = retenida(o)?.opciones.find((x) => x.id === t.id);
+                                          // Retenida por flete alto: solo cuenta lo que Effi cotizó, no los promedios.
+                                          const real = retenida(o) ? null : tray?.fletes?.find((x) => x.id === t.id);
                                           // Flete real de las guías propias; el de la matriz de entrega es promedio de otros clientes y orígenes.
-                                          const dato = t.etiqueta.split(" — ")[1]?.replace(/ · flete .*/, (m) => (real ? "" : m.replace("flete", "flete matriz")));
+                                          const dato = t.etiqueta.split(" — ")[1]?.replace(/(^| · )flete .*/, (m) => (cot ? "" : real ? "" : m.replace("flete", "flete matriz")));
                                           return (
                                             <button key={t.id} type="button" role="radio" aria-checked={elegida} onClick={() => setEleccion((x) => ({ ...x, transportadora: t.id }))}
                                               className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left ${elegida ? "border-green bg-green/10" : "border-line bg-bg hover:border-muted"}`}>
                                               <span className="min-w-0 flex-1">
                                                 <span className="block text-xs font-semibold">{nombre(t.id)}{t.id === idEstrella ? " ⭐" : ""}{t.id === rec?.asesora?.id ? <span className="font-normal text-muted"> · asesora</span> : null}</span>
-                                                <span className="block text-[10px] leading-snug text-muted">{dato}{real ? <> · <b className="text-text">flete {dinero(real.flete, cuenta)}</b> en {entero(real.guias)} {real.guias === 1 ? "guía" : "guías"}</> : null}{ruta?.recaudo === false ? <span className="text-amber"> · sin contraentrega</span> : null}</span>
+                                                <span className="block text-[10px] leading-snug text-muted">{dato}{real ? <> · <b className="text-text">flete {dinero(real.flete, cuenta)}</b> en {entero(real.guias)} {real.guias === 1 ? "guía" : "guías"}</> : null}{cot ? <>{dato ? " · " : ""}<b className="text-text">flete {dinero(cot.flete, cuenta)}</b> cotizado{cot.dias ? ` · ${entero(cot.dias)} días` : ""}</> : null}{ruta?.recaudo === false ? <span className="text-amber"> · sin contraentrega</span> : null}</span>
                                               </span>
                                               <span title={ruta ? `En la matriz: ${ruta.etiqueta}` : "Esta transportadora no trae este destino en la matriz de cobertura"}
                                                 className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${ESTILO_TRAYECTO[ruta?.clase ?? "sin"]}`}>
