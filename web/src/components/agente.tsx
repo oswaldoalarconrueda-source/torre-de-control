@@ -589,6 +589,12 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
     { clave: "direccion", titulo: "Modificar dirección", filas: conCambioDireccion, vacio: "Ninguna orden para modificar dirección.", conRemision: false, conGuia: false,
       texto: "Órdenes enviadas a corregir la dirección: «Modificar dirección» la cambia en la orden de Effi y el agente rehace la remisión con la nueva. Salen de aquí al cambiarla." },
   ];
+  // Pendientes de días anteriores (pedido del dueño, 5-dic-2026): órdenes de antes de hoy que siguen en alguna pestaña de
+  // trabajo (pendientes, flete alto, por guía, errores, condición…). Arriba se ven aparte: hoy + días anteriores = total.
+  const antesPendientes = rango ? [] : [...new Set(secciones.flatMap((x) => x.filas))].filter((o) => diaLocal(o.fecha) !== diaLocal(Date.now()));
+  const conteoConAntes = rango ? conteoOrdenes : {
+    ...conteoOrdenes, antes: antesPendientes.length, antesSinGuia: antesPendientes.filter((o) => o.estado === "sin_guia").length,
+  };
   const [pestana, setPestana] = useState<string>("");
   // Los avisos de abajo (abono, condición de envío) llevan a su filtro: ahí cada orden sale como llega de Effi.
   const irAFiltro = (clave: string, sub = "todas") => {
@@ -815,7 +821,7 @@ export function Agente({ cuenta, datos, transportes = {}, fabrica, rango = null,
       )}
 
       {/* Agente en vivo (orden → remisión → guía de hoy, por agente y por humano); los errores van en el filtro de abajo. */}
-      <FlujoAgente cuenta={cuenta} fabrica={fabrica} conteoOrdenes={conteoOrdenes} proxima={rango ? null : sig} rango={rango} onNuevo={() => router.refresh()} esDueno={!!datos.es_owner}
+      <FlujoAgente cuenta={cuenta} fabrica={fabrica} conteoOrdenes={conteoConAntes} proxima={rango ? null : sig} rango={rango} onNuevo={() => router.refresh()} esDueno={!!datos.es_owner}
         completas={ordenes.filter((o) => o.estado === "completa" || o.estado === "anulada" || pendienteResuelto(o) || remisionAnulada(o)).map((o) => o.id)}
         remisionadas={ordenes.filter(conRemision).map((o) => o.id)} />
 

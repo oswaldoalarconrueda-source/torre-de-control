@@ -17,7 +17,9 @@ export type DatosFabrica = {
 
 // Órdenes de hoy contadas del mismo listado que las tablas del agente: "sin remisión" son exactamente las filas de la
 // lista "Órdenes sin remisión" (incluye las de días anteriores que siguen pendientes).
-export type ConteoOrdenes = { total: number; remisionadas: number; sinRemision: number; sinRemisionAntes: number; anuladas: number };
+// antes: órdenes de días anteriores que siguen pendientes (sin remisión, sin guía o en revisión); antesSinGuia, cuántas de esas ya
+// tienen remisión y solo esperan guía.
+export type ConteoOrdenes = { total: number; remisionadas: number; sinRemision: number; sinRemisionAntes: number; anuladas: number; antes?: number; antesSinGuia?: number };
 
 // El humano siempre naranja; el agente azul hasta la remisión y verde hasta la guía.
 const C = { orden: "34 211 238", agenteRem: "90 162 255", agenteGuia: "47 210 143", humano: "255 145 40" };
@@ -146,6 +148,7 @@ export function FabricaAgente({ d, ordenes, estado, paso, enVivo = false, period
   d: DatosFabrica; ordenes?: ConteoOrdenes; estado?: ReactNode; paso?: string | null; enVivo?: boolean; periodo?: string; nombre?: string;
 }) {
   const o = ordenes ?? { total: d.ordenes_hoy + d.anuladas_hoy, remisionadas: Math.max(0, d.ordenes_hoy - d.sin_remision), sinRemision: d.sin_remision, sinRemisionAntes: 0, anuladas: d.anuladas_hoy };
+  const conAntes = !periodo && o.antes != null;
   const rem = d.rem_agente + d.rem_humano;
   const guiaAgente = d.guia_aa + d.guia_ha, guiaHumano = d.guia_ah + d.guia_hh, guias = guiaAgente + guiaHumano;
   const sinGuia = d.sin_guia_agente + d.sin_guia_humano;
@@ -165,7 +168,18 @@ export function FabricaAgente({ d, ordenes, estado, paso, enVivo = false, period
         {estado && <div className="text-xs text-muted">{estado}</div>}
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)] md:gap-2">
-        <Etapa Icono={ShoppingCart} titulo={periodo ? "Órdenes del periodo" : "Órdenes de hoy"} valor={o.total} color={C.orden} sub={
+        <Etapa Icono={ShoppingCart} titulo={periodo ? "Órdenes del periodo" : conAntes ? "Total órdenes" : "Órdenes de hoy"} valor={o.total + (conAntes ? o.antes! : 0)} color={C.orden} sub={
+          // En vivo (pedido del dueño, 5-dic-2026): solo «Total órdenes» y debajo órdenes hoy y órdenes anteriores (pendientes
+          // de días anteriores); remisionadas, sin remisión y anuladas ya no se muestran aquí.
+          conAntes ? (
+            <div className="mt-0.5 space-y-px text-[11px] leading-snug">
+              <div className="text-muted"><span className="num font-bold text-text">{entero(o.total)}</span> órdenes hoy</div>
+              <div style={{ color: o.antes ? "rgb(255 181 71)" : "var(--muted)" }}
+                title={o.antes ? `Órdenes de ayer o antes que siguen pendientes${o.antesSinGuia ? `: ${entero(o.antesSinGuia)} ya tienen remisión y esperan guía` : ""}` : "Nada pendiente de días anteriores"}>
+                <span className="num font-bold">{entero(o.antes!)}</span> órdenes anteriores
+              </div>
+            </div>
+          ) : (
           <div className="mt-0.5 space-y-px text-[11px] leading-snug">
             <div className="text-muted"><span className="num font-semibold text-text">{entero(o.remisionadas)}</span> remisionadas</div>
             {/* Las que palpitan son las que están en la lista "Órdenes sin remisión", una por una. */}
@@ -181,6 +195,7 @@ export function FabricaAgente({ d, ordenes, estado, paso, enVivo = false, period
             </div>
             <div className={o.anuladas ? "text-red" : "text-muted"}><span className="num font-semibold">{entero(o.anuladas)}</span> anuladas</div>
           </div>
+          )
         } />
         <Conector nombre={nombre} agente={d.rem_agente} humano={d.rem_humano} colorAgente={C.agenteRem} rapido={paso === "remision"} />
         <Etapa Icono={FileText} titulo="Remisiones" valor={rem} color={C.agenteRem} activa={paso === "remision"}

@@ -146,7 +146,9 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     return (
       <Link
         key={it.href}
-        href={`${it.href}${qs}`}
+        // El Agente abre siempre limpio, sin el país ni las fechas de la página de donde se viene: Colombia y hoy (pedido
+        // del dueño, 5-dic-2026).
+        href={it.href === "/agente" ? it.href : `${it.href}${qs}`}
         aria-current={activo ? "page" : undefined}
         className={`group flex items-center gap-3 rounded-lg py-2 max-lg:py-2.5 pr-3 text-sm transition-colors ${sangria ? "pl-8" : "pl-3"} ${
           activo ? "bg-text text-bg font-medium shadow-sm" : "text-text/80 hover:text-text hover:bg-tinte/[0.05]"

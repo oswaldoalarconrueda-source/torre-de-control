@@ -25,17 +25,19 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
   const porDefecto = visibles.includes("TIENDA_CO") ? "TIENDA_CO" : ([...visibles].sort((a, b) => ordenCuenta(a) - ordenCuenta(b))[0] ?? "TIENDA_CO");
   const f = leerFiltros({ ...sp, c: typeof sp.c === "string" ? sp.c : porDefecto });
   const cuenta = f.cuentas?.[0] ?? porDefecto;
-  // Calendario (11-nov): sin fechas en la URL es el mes en curso, para que no quede nada pendiente de días anteriores. Un
-  // rango que termina hoy (Este mes, 7 días…) es "en vivo": todo lo que sigue abierto desde ese día (hasta 31 días) más
-  // las órdenes de hoy. Un rango que termina antes de hoy es historial, hasta 7 días (Colombia tiene cientos de órdenes por día).
+  // Calendario: sin fechas en la URL abre en Hoy (pedido del dueño, 5-dic-2026; antes era el mes en curso). Un rango que
+  // termina hoy (Hoy, 7 días, Este mes…) es "en vivo": las órdenes del rango más todo lo que sigue pendiente de los 31 días
+  // anteriores, para que nada de ayer o antes se quede sin hacer; arriba se cuentan aparte las de hoy y las de días
+  // anteriores. Un rango que termina antes de hoy es historial, hasta 7 días (Colombia tiene cientos de órdenes por día).
   const hoy = hoyBogota();
   const hasta = typeof sp.h === "string" ? f.hasta : hoy;
-  const desdePedido = typeof sp.d === "string" ? f.desde : `${hoy.slice(0, 8)}01`;
+  const desdePedido = typeof sp.d === "string" ? f.desde : hoy;
   const enVivo = hasta >= hoy;
   const desde = enVivo
     ? (desdePedido < sumarDias(hoy, -30) ? sumarDias(hoy, -30) : desdePedido)
     : (desdePedido < sumarDias(hasta, -6) ? sumarDias(hasta, -6) : desdePedido);
-  const dias = Math.round((Date.parse(hoy) - Date.parse(desde)) / 86_400_000) + 1;
+  // En vivo siempre se miran 31 días hacia atrás: solo vuelven las órdenes que siguen abiertas (son pocas), no todas.
+  const dias = 31;
   const esHoy = enVivo;
   const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const fecha = (iso: string) => `${Number(iso.slice(8, 10))} ${MESES[Number(iso.slice(5, 7)) - 1]}`;
@@ -62,9 +64,10 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
   const pais = infoCuenta(cuenta);
   // Historial: auto_lista ya manda el plan resumido y, pasadas las 300 órdenes que muestra la tabla, solo lo de los contadores.
   const datos = rango && data ? (data as DatosAuto) : data ? {
-    // En vivo la ventana se cuenta en horas: se quita lo de antes del primer día del rango, en hora del país.
+    // En vivo: las órdenes del rango (en hora del país) y, de antes, solo las que siguen pendientes.
     ...(data as DatosAuto),
-    ordenes: (data as DatosAuto).ordenes.filter((o) => new Intl.DateTimeFormat("en-CA", { timeZone: pais.zona }).format(new Date(o.fecha)) >= desde),
+    ordenes: (data as DatosAuto).ordenes.filter((o) => !["completa", "anulada", "resuelta"].includes(o.estado) ||
+      new Intl.DateTimeFormat("en-CA", { timeZone: pais.zona }).format(new Date(o.fecha)) >= desde),
   } : null;
 
   return (
