@@ -4,8 +4,8 @@
 // POST /functions/v1/effi-sync?esperar=1    → misma corrida, espera y devuelve el resumen (pruebas)
 // POST /functions/v1/effi-sync?accion=set_keys  body {"TIENDA_CO": "<api key>", ...} → guarda keys en Vault
 //
-// Cada corrida (cron cada minuto): (1) sync incremental de cada recurso desde su cursor (10 min de
-// solape) y (2) con el tiempo que sobre, avanza cargas históricas pendientes (tabla effi_sync_jobs).
+// Cada corrida (cron cada 30 segundos): (1) sync incremental de cada recurso desde su cursor (10 min de
+// solape) y las guías anuladas de los últimos 5 días, y (2) con el tiempo que sobre, avanza cargas históricas pendientes (tabla effi_sync_jobs).
 //
 // La respuesta de Effi se reenvía cruda a Postgres (rpc effi_ingest), que limpia, mapea y guarda:
 // las Edge Functions tienen un límite de CPU por corrida y parsear miles de filas aquí lo agota.
@@ -51,6 +51,10 @@ const ingest = (cuenta: string, recurso: string, rawEffi: string): Promise<numbe
     method: 'POST',
     body: `{"p_cuenta":${JSON.stringify(cuenta)},"p_recurso":${JSON.stringify(recurso)},"p_payload":${rawEffi}}`,
   }).then((n) => n ?? 0);
+
+// Guías anuladas de los últimos días: Postgres escribe solo las que aún no estaban anuladas.
+const ingestAnuladas = (cuenta: string, rawEffi: string): Promise<number> =>
+  sb('rpc/effi_ingest_anuladas', { method: 'POST', body: `{"p_cuenta":${JSON.stringify(cuenta)},"p_payload":${rawEffi}}` }).then((n) => n ?? 0);
 
 // ───────────────────────── Cliente Effi ─────────────────────────
 
@@ -180,6 +184,7 @@ async function correr() {
       const r: Record<string, any> = (resumen[acc.slug] = { incremental: {}, jobs: [], avisos: [] });
       try {
         await syncIncremental(api, acc, r);
+        await syncAnuladas(api, acc, r);
         await avanzarJobs(api, acc, r);
       } catch (e) {
         if (e instanceof BudgetExceeded) r.tiempo_agotado = true;
@@ -219,6 +224,22 @@ async function syncIncremental(api: Effi, acc: Account, r: Record<string, any>) 
       headers: { Prefer: 'resolution=merge-duplicates' },
       body: JSON.stringify(st),
     });
+  }
+}
+
+// La consulta de guías filtra por fecha de creación, así que no ve una anulación posterior (y el aviso de Effi llega con ~1 h
+// de atraso). Se piden las anuladas creadas en los últimos 5 días: normalmente una petición por cuenta.
+async function syncAnuladas(api: Effi, acc: Account, r: Record<string, any>) {
+  const hasta = Date.now();
+  const params = { vigente: 0, desde: local(hasta - 5 * DAY_MS, acc.tz_offset_min), hasta: local(hasta, acc.tz_offset_min), por_pagina: PAGE };
+  try {
+    const first = await api.get('guia_transporte', { ...params, pagina: 1 });
+    let n = first.total ? await ingestAnuladas(acc.slug, first.raw) : 0;
+    for (let p = 2; p <= first.paginas; p++) n += await ingestAnuladas(acc.slug, (await api.get('guia_transporte', { ...params, pagina: p })).raw);
+    r.anuladas = n;
+  } catch (e) {
+    if (e instanceof BudgetExceeded) throw e;
+    r.anuladas = `error: ${e}`;
   }
 }
 

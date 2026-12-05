@@ -101,9 +101,11 @@ const compacta = (divisa: string) => (v: number) =>
 const exacta = (divisa: string) => (v: number) =>
   new Intl.NumberFormat("es-CO", { style: "currency", currency: divisa, currencyDisplay: divisa === "USD" ? "symbol" : "narrowSymbol", maximumFractionDigits: divisa === "COP" ? 0 : 2 }).format(v);
 
-export function GastoPorDia({ filas, paises }: {
+// "divisa" = moneda de "monto" (pesos, salvo que se vea un solo país en su moneda).
+export function GastoPorDia({ filas, paises, divisa = "COP" }: {
   filas: { fecha: string; cuenta: string; monto: number; local?: number | null }[];
   paises: { cuenta: string; nombre: string; color: string; divisa: string }[];
+  divisa?: string;
 }) {
   const porFecha = new Map<string, Record<string, number | string>>();
   for (const f of filas) {
@@ -120,15 +122,15 @@ export function GastoPorDia({ filas, paises }: {
         <BarChart data={data} margin={{ left: 0, right: 4, top: 4 }}>
           <CartesianGrid vertical={false} stroke="var(--line)" />
           <XAxis dataKey="fecha" tickFormatter={ejeX} tick={{ fill: "var(--muted)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={12} />
-          <YAxis tickFormatter={(v) => compacta("COP")(Number(v))} tick={{ fill: "var(--muted)", fontSize: 11 }} axisLine={false} tickLine={false} width={64} />
+          <YAxis tickFormatter={(v) => compacta(divisa)(Number(v))} tick={{ fill: "var(--muted)", fontSize: 11 }} axisLine={false} tickLine={false} width={64} />
           <Tooltip
             {...tooltipStyle}
             labelFormatter={(l) => ejeX(String(l))}
             formatter={(v, n, item) => {
               const p = pais(String(n));
               const local = (item?.payload as Record<string, number> | undefined)?.[`${n}__local`];
-              const enLocal = p && p.divisa !== "COP" && local != null ? ` · ${exacta(p.divisa)(local)}` : "";
-              return [`${exacta("COP")(Number(v))}${enLocal}`, p?.nombre ?? String(n)];
+              const enLocal = p && p.divisa !== divisa && local != null ? ` · ${exacta(p.divisa)(local)}` : "";
+              return [`${exacta(divisa)(Number(v))}${enLocal}`, p?.nombre ?? String(n)];
             }}
           />
           <Legend formatter={(v) => <span style={{ color: "var(--muted)", fontSize: 12 }}>{pais(String(v))?.nombre ?? v}</span>} iconType="circle" iconSize={8} />
