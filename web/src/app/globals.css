@@ -199,6 +199,18 @@ body {
 }
 
 /* 🐝 Zumbido: lo urgente (filtros de Disponible en oficina con tareas pendientes) tiembla cada pocos segundos. */
+/* 📮 «Nuevo» de Peticiones (5-dic-2026): naranja que se prende y se apaga, como un semáforo intermitente. */
+@keyframes semaforo {
+  0%, 45% { background: #ff8a1f; box-shadow: 0 0 10px 1px rgb(255 138 31 / 0.85); color: #1a0d00; }
+  55%, 100% { background: rgb(255 138 31 / 0.18); box-shadow: none; color: #ff8a1f; }
+}
+.semaforo {
+  animation: semaforo 1.1s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .semaforo { animation: none; background: #ff8a1f; color: #1a0d00; }
+}
+
 @keyframes zumbido {
   0%, 84%, 100% { transform: translateX(0) rotate(0deg); }
   86% { transform: translateX(-2px) rotate(-1.5deg); }

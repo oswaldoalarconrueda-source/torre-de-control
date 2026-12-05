@@ -16,6 +16,7 @@ export type ItemMenu = {
   modulo?: ModuloId;
   icono?: string; // imagen en lugar del emoji (p. ej. el logo de Lucid)
   hijos?: ItemMenu[]; // grupo que se abre y se cierra (el grupo sale solo si la persona ve algún hijo)
+  nuevo?: boolean; // «Nuevo» naranja intermitente hasta que la persona entra por primera vez
   sangria?: boolean; // grupo cuyas pantallas van un poco a la derecha, como submenú (Productos, pedido del dueño 24-nov-2026)
 };
 
@@ -39,6 +40,9 @@ export const MENU_JOALIX: ItemMenu[] = [
   { href: "/global", label: "Global", emoji: "🌎", estado: "vivo", modulo: "global" },
   { href: "/publicidad", label: "Publicidad", emoji: "📢", estado: "vivo", modulo: "resumen", noProveeduria: true, soloSocios: true },
   { href: "/sin-liquidar", label: "Guías sin liquidar", emoji: "⏳", estado: "vivo", modulo: "dinero" },
+  // 📮 Peticiones (pedido del dueño, 5-dic-2026): todos los usuarios activos de todas las sociedades le dejan al dueño sus
+  // peticiones y necesidades, en vez de WhatsApp. Sin módulo: lo ve todo el mundo.
+  { href: "/peticiones", label: "Peticiones", emoji: "📮", estado: "vivo", nuevo: true },
   { href: "/alertas", label: "Mis alertas", emoji: "🔔", estado: "vivo", soloOwner: true },
   { href: "/tiempo-empleados", label: "Gestión tiempo empleados", emoji: "⏱️", estado: "vivo", soloOwner: true },
   { href: "/agente-admin", label: "Agente admin", emoji: "🧾", estado: "vivo", soloOwner: true },

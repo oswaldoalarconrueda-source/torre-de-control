@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Bell,
-  Banknote, BookOpen, Bot, ChartNoAxesColumn, ChevronDown, ChevronLeft, ChevronRight, Coins, CreditCard, Factory, Globe, Hourglass, Mail, Megaphone,
+  Banknote, BookOpen, Inbox, Bot, ChartNoAxesColumn, ChevronDown, ChevronLeft, ChevronRight, Coins, CreditCard, Factory, Globe, Hourglass, Mail, Megaphone,
   MessageSquareText, Package, PackageCheck, Radio, Receipt, Timer, RefreshCw, Store, TrendingUp, TriangleAlert, Truck, Upload,
   Tags, UserCog, Wallet, type LucideIcon,
 } from "lucide-react";
@@ -22,7 +22,7 @@ const MENU_OCULTO = "centro.menu-oculto";
 const ICONOS: Record<string, LucideIcon> = {
   "/tiempo-empleados": Timer, "/alertas": Bell, "/datos": ChartNoAxesColumn, "/tasa-despacho": PackageCheck, "#logistica": Truck, "/oficina": Store, "/oficina-others": Store, "/novedades": TriangleAlert,
   "/agente": Bot, "/pedidos-lucid": MessageSquareText, "/proveeduria": Factory, "/global": Globe, "/publicidad": Megaphone,
-  "/sin-liquidar": Hourglass, "/agente-admin": Receipt, "/sync": RefreshCw, "/cargas": Upload, "/usuarios": UserCog,
+  "/sin-liquidar": Hourglass, "/peticiones": Inbox, "/agente-admin": Receipt, "/sync": RefreshCw, "/cargas": Upload, "/usuarios": UserCog,
   "/guias": Truck, "/wallet-en-vivo": Wallet, "/dinero": Coins, "/productos": Package, "/flujo-caja": Banknote,
   "#productos": Package, "/campanas-sin-identificar": Tags, "/pagos-publicidad": CreditCard, "/correos": Mail, "/en-vivo": Radio, "/utilidad": TrendingUp, "/glosario": BookOpen,
 };
@@ -119,6 +119,27 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     const t = setInterval(contar, 300_000);
     return () => { vivo = false; clearInterval(t); };
   }, [path, conCampanas, vista]);
+  // 📮 Peticiones: al dueño, las que traen algo nuevo; a los demás, las que el dueño les respondió. Y el «Nuevo» naranja
+  // intermitente hasta que la persona entra por primera vez (se recuerda en este navegador).
+  const [peticiones, setPeticiones] = useState(0);
+  const [peticionesVistas, setPeticionesVistas] = useState(true);
+  useEffect(() => {
+    try {
+      if (path.startsWith("/peticiones")) localStorage.setItem("centro.peticiones-visto", "1");
+      setPeticionesVistas(localStorage.getItem("centro.peticiones-visto") === "1");
+    } catch { /* sin almacenamiento */ }
+    if (demo || !acceso.activo) return;
+    let vivo = true;
+    const contar = async () => {
+      const { data } = await createClient().rpc("peticiones_menu");
+      if (vivo && data != null) setPeticiones(Number(data));
+    };
+    contar();
+    const t = setInterval(contar, 120_000);
+    // La pantalla de Peticiones avisa cuando se abre o se responde una, para apagar el número al instante.
+    window.addEventListener("peticiones-cambio", contar);
+    return () => { vivo = false; clearInterval(t); window.removeEventListener("peticiones-cambio", contar); };
+  }, [path, demo, acceso.activo]);
   const numero = (href: string) => (href === "/oficina" ? porGestionar.effi : href === "/oficina-others" ? porGestionar.others
     : href === "/campanas-sin-identificar" ? campanasSin : 0);
   const Contador = ({ n, activo = false, titulo = "Pendientes por gestionar" }: { n: number; activo?: boolean; titulo?: string }) => n > 0
@@ -161,6 +182,11 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           {it.href === "/oficina" && !demo && <span className="ml-1 text-[17px] leading-none" style={{ fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive" }}>Effi</span>}
         </span>
         {it.estado === "pronto" && <span className={`text-[10px] rounded-md px-1.5 py-0.5 ${activo ? "bg-bg/20" : "bg-tinte/[0.06] text-muted"}`}>pronto</span>}
+        {it.nuevo && !peticionesVistas && <span className="semaforo text-[10px] font-bold uppercase tracking-wide rounded-full px-1.5 py-0.5">Nuevo</span>}
+        {it.href === "/peticiones" && peticiones > 0 && (
+          <span title={esOwner ? "Peticiones con algo nuevo para ti" : "Respuestas del dueño a tus peticiones"}
+            className="text-[10px] font-bold rounded-full px-1.5 py-0.5 num" style={{ background: "#ff8a1f", color: "#1a0d00" }}>{peticiones}</span>
+        )}
         {it.href === "/usuarios" && porAceptar > 0 && <span className="text-[10px] font-bold rounded-full bg-amber px-1.5 py-0.5 text-black">{porAceptar}</span>}
         <Contador n={numero(it.href)} activo={activo} titulo={it.href === "/campanas-sin-identificar" ? "Campañas con gasto desde el inicio que no tienen producto" : "En oficina y sin gestionar hoy (sin llamada hoy, sin compromiso de retiro pendiente)"} />
       </Link>

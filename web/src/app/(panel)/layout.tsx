@@ -8,6 +8,7 @@ import { AgenteFlotante } from "@/components/agente-flotante";
 import { AlertaHuella } from "@/components/alerta-huella";
 import { AvisoCancelados } from "@/components/aviso-cancelados";
 import { AvisoGuiasProveedor } from "@/components/guias-proveedor";
+import { AvisoPeticiones } from "@/components/aviso-peticiones";
 import { tieneModulo } from "@/lib/modulos";
 import { infoCuenta, nombreAgente } from "@/lib/paises";
 import { SelectorTema } from "@/components/selector-tema";
@@ -66,6 +67,8 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
       {!demo && tieneModulo(usuario, "automatizacion") && <AvisoCancelados />}
       {/* Guías con problema del proveedor que se devolvieron: cobrarle el flete y el CPA (3-dic-2026). */}
       {!demo && tieneModulo(usuario, "dinero") && <AvisoGuiasProveedor />}
+      {/* 📮 Bienvenida a Peticiones: una sola vez para cada persona del equipo (5-dic-2026). */}
+      {!demo && <Suspense><AvisoPeticiones esOwner={esOwner} /></Suspense>}
       <main className="relative flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pb-24 lg:pb-16 max-w-[1400px]">
         <div className="absolute right-8 top-6 z-30 hidden md:block"><SelectorTema /></div>
         {demo && <div className="-mx-4 sm:-mx-6 lg:-mx-8"><SoloLectura /><BorrosoProductos /></div>}
