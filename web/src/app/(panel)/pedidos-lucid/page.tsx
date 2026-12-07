@@ -40,13 +40,16 @@ export default async function PedidosLucidPage({ searchParams }: PageProps<"/ped
     ? await Promise.all([
         supabase.from("app_pedidos_diarios").select("cuenta,fecha,pedidos,actualizado_por,actualizado_en")
           .in("cuenta", cuentas).gte("fecha", desde).lte("fecha", hasta),
-        // Pedidos automáticos de icomfly (Joalix Colombia, desde noviembre): van en su propia casilla, sin tocar los de Lucid.
+        // Pedidos automáticos de icomfly (Joalix Colombia desde noviembre, Ecuador desde diciembre): van en su propia casilla, sin tocar los de Lucid.
         supabase.from("app_pedidos_plataforma").select("cuenta,fecha,pedidos").eq("plataforma", "icomfly")
           .in("cuenta", cuentas).gte("fecha", desde).lte("fecha", hasta),
       ])
     : [{ data: [] }, { data: [] }];
   // Colombia de Joalix, desde noviembre (pedido del dueño, 23-nov-2026): dos casillas, Lucid a mano e icomfly automático.
-  const conIcomfly = mes >= "2026-11" ? cuentas.filter((c) => c === "TIENDA_CO") : [];
+  // Ecuador igual desde diciembre (7-dic-2026), o desde el mes en que ya tenga pedidos de icomfly.
+  const DESDE_ICOMFLY: Record<string, string> = { TIENDA_CO: "2026-11", TIENDA_EC: "2026-12" };
+  const conIcomfly = cuentas.filter((c) => DESDE_ICOMFLY[c] && (mes >= DESDE_ICOMFLY[c] || (auto ?? []).some((f) => f.cuenta === c)));
+  const paisesIcomfly = conIcomfly.map((c) => (c === "TIENDA_CO" ? "Colombia" : "Ecuador")).join(" y ");
 
   return (
     <>
@@ -63,7 +66,7 @@ export default async function PedidosLucidPage({ searchParams }: PageProps<"/ped
           Pedidos plataformas
         </h1>
         <p className="text-sm text-muted mt-1.5">
-          Cuántos pedidos entraron cada día en cada país.{conIcomfly.length ? " En Colombia, los de Lucid se llenan a mano y los de Shopify llegan solos desde icomfly." : ""}
+          Cuántos pedidos entraron cada día en cada país.{conIcomfly.length ? ` En ${paisesIcomfly}, los de Lucid se llenan a mano y los de Shopify llegan solos desde icomfly cada hora.` : ""}
           {esOwner ? " Al dar Enter pide confirmar. Tú puedes corregir cualquier día." : " Al dar Enter pide confirmar. Se pueden corregir los últimos 7 días."}
         </p>
       </div>

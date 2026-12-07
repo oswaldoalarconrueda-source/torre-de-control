@@ -13,11 +13,12 @@
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const API = 'https://api.icomfly.com/api';
-const CUENTAS = ['AUNCLIC_HN', 'AUNCLIC_SV', 'TIENDA_CO'];
+const CUENTAS = ['AUNCLIC_HN', 'AUNCLIC_SV', 'TIENDA_CO', 'TIENDA_EC'];
 // Zona por defecto si icomfly no la manda.
-const ZONA: Record<string, string> = { AUNCLIC_HN: 'America/Tegucigalpa', AUNCLIC_SV: 'America/El_Salvador', TIENDA_CO: 'America/Bogota' };
+const ZONA: Record<string, string> = { AUNCLIC_HN: 'America/Tegucigalpa', AUNCLIC_SV: 'America/El_Salvador', TIENDA_CO: 'America/Bogota', TIENDA_EC: 'America/Guayaquil' };
 // El token debe ser de la tienda del país (icomfly a veces ata el token a otra tienda del usuario). Colombia: basta con que
-// no sea una tienda de A un clic.
+// no sea una tienda de A un clic. Ecuador (7-dic-2026): igual, y además no puede ser la misma tienda de Colombia (eso lo
+// revisa icomfly_guardar_token por store_id).
 const tiendaAjena = (cuenta: string, nombre: string) =>
   cuenta === 'AUNCLIC_HN' ? !/\bHN\b|hondur/i.test(nombre)
   : cuenta === 'AUNCLIC_SV' ? !/\bSV\b|salvador/i.test(nombre)

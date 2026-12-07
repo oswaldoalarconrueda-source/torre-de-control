@@ -3,11 +3,12 @@
 #   scripts/guardar-icomfly.sh hn   → ICOMFLY_TOKEN_HN  (A un clic Honduras)
 #   scripts/guardar-icomfly.sh sv   → ICOMFLY_TOKEN_SV  (A un clic El Salvador)
 #   scripts/guardar-icomfly.sh co   → ICOMFLY_TOKEN_CO  (Joalix Colombia: pedidos de Shopify desde el 22-nov)
+#   scripts/guardar-icomfly.sh ec   → ICOMFLY_TOKEN_EC  (Joalix Ecuador, desde dic-2026)
 # Se genera en icomfly, dentro de cada tienda: Configuración → Conexiones → «Conecta tu API» → Generar token.
 # Luego: node --env-file=.env scripts/push-icomfly.mjs (lo prueba contra icomfly y lo sube cifrado al Vault).
 cd "$(dirname "$0")/.." || exit 1
 p=${(L)1}
-[[ "$p" != "hn" && "$p" != "sv" && "$p" != "co" ]] && { echo "Uso: scripts/guardar-icomfly.sh hn   (o sv, o co)"; exit 1; }
+[[ "$p" != "hn" && "$p" != "sv" && "$p" != "co" && "$p" != "ec" ]] && { echo "Uso: scripts/guardar-icomfly.sh hn   (o sv, co, ec)"; exit 1; }
 var="ICOMFLY_TOKEN_${(U)p}"
 read -s "t?Token de icomfly de ${(U)p} (empieza por ik_live_; no se ve al escribir): "
 echo

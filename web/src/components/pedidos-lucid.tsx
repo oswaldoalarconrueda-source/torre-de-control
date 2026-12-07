@@ -11,7 +11,7 @@ import { infoCuenta } from "@/lib/paises";
 // (rpc pedidos_lucid_guardar); con "No" la casilla vuelve a lo que tenía para revisarla. Los días que ya no se pueden
 // corregir quedan en solo lectura. Debajo del total del mes va el promedio por día (pedido del dueño, 20-nov-2026): solo los
 // días ya cerrados que tienen dato (hoy sigue abierto).
-// Joalix Colombia, desde noviembre (pedido del dueño, 23-nov-2026): dos columnas, «Lucid» a mano y «Shopify · icomfly», que
+// Joalix Colombia desde noviembre (pedido del dueño, 23-nov-2026) y Ecuador desde diciembre (7-dic-2026): dos columnas, «Lucid» a mano y «Shopify · icomfly», que
 // llega sola cada hora (app_pedidos_plataforma) y no se edita. Los totales suman las dos.
 type Fila = { cuenta: string; fecha: string; pedidos: number; por: string | null };
 type Pendiente = { cuenta: string; fecha: string; nuevo: number | null; antes: number | null; el: HTMLInputElement };
