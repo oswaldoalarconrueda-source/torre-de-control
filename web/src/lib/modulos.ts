@@ -21,6 +21,9 @@ export const MODULOS = [
   { id: "glosario", nombre: "Glosario", detalle: "Qué significa cada cifra del Centro de Control", rutas: ["/glosario"] },
   // Pedido del dueño (24-nov-2026): la encargada ve y filtra lo que hizo cada asesora en Novedades y Disp. en oficina. Sin
   // esto, cada empleada ve solo sus propias gestiones. No abre pantalla propia: se usa dentro de esas dos.
+  // Pedido de una empleada, aprobado por el dueño (7-dic-2026): anular órdenes y remisiones en Effi desde cualquier pantalla
+  // (botón 🗑 al borde derecho), con el motivo. No abre pantalla propia. Los socios lo tienen en sus tiendas.
+  { id: "anular", nombre: "Anular en Effi", detalle: "Anular órdenes y remisiones (y su guía si no ha salido) desde cualquier pantalla, con el motivo", rutas: [] },
   { id: "equipo", nombre: "Gestiones del equipo", detalle: "Ver y filtrar por día lo que hizo cada asesora en Novedades y Disp. en oficina (sin esto, cada una ve solo lo suyo)", rutas: [] },
 ] as const;
 export type ModuloId = (typeof MODULOS)[number]["id"];
