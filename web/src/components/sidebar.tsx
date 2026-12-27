@@ -8,6 +8,7 @@ import { Bell,
   Banknote, BookOpen, Inbox, Bot, ChartNoAxesColumn, ChevronDown, ChevronLeft, ChevronRight, Coins, CreditCard, Factory, Globe, Hourglass, Mail, Megaphone,
   MessageSquareText, Package, PackageCheck, Radio, Receipt, Timer, RefreshCw, Store, TrendingUp, TriangleAlert, Truck, Upload,
   Tags, UserCog, Wallet, type LucideIcon,
+  HandCoins, Calculator, Users, Wrench, ReceiptText,
 } from "lucide-react";
 import { MENU_EN_VIVO, MENU_JOALIX, MENU_PRONTO, type ItemMenu } from "@/lib/menu";
 import { esSocio, tieneModulo, type Acceso } from "@/lib/modulos";
@@ -16,12 +17,13 @@ import { Logo } from "./ui";
 import { Salir } from "./salir";
 import { SelectorTema } from "./selector-tema";
 
+const FILTRO_COMUN = "centro.filtro-comun";
 const MENU_OCULTO = "centro.menu-oculto";
 
 // Íconos de línea, de un solo color (pedido del dueño, 11-nov-2026: sin emojis de colores a la izquierda del nombre).
 const ICONOS: Record<string, LucideIcon> = {
   "/tiempo-empleados": Timer, "/alertas": Bell, "/datos": ChartNoAxesColumn, "/tasa-despacho": PackageCheck, "#logistica": Truck, "/oficina": Store, "/oficina-others": Store, "/novedades": TriangleAlert,
-  "/agente": Bot, "/pedidos-lucid": MessageSquareText, "/proveeduria": Factory, "/global": Globe, "/publicidad": Megaphone,
+  "/agente": Bot, "/pedidos-lucid": MessageSquareText, "/proveeduria": Factory, "/global": Globe, "/publicidad": Megaphone, "#publicidad": Megaphone, "#gastos": HandCoins, "/gastos": Calculator, "/nomina": Users, "/gastos-operativos": Wrench, "/otros-gastos": ReceiptText,
   "/sin-liquidar": Hourglass, "/peticiones": Inbox, "/agente-admin": Receipt, "/sync": RefreshCw, "/cargas": Upload, "/usuarios": UserCog,
   "/guias": Truck, "/wallet-en-vivo": Wallet, "/dinero": Coins, "/productos": Package, "/flujo-caja": Banknote,
   "#productos": Package, "/campanas-sin-identificar": Tags, "/pagos-publicidad": CreditCard, "/correos": Mail, "/en-vivo": Radio, "/utilidad": TrendingUp, "/glosario": BookOpen,
@@ -63,9 +65,25 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     if (demo) { window.location.href = `/demo/salir?ver=${encodeURIComponent(s)}`; return; }
     const { error } = await createClient().rpc("app_ver_sociedad", { p_sociedad: s || null });
     if (error) return;
+    // El país guardado puede ser de otra sociedad: se suelta y se quedan solo las fechas.
+    try { const g = JSON.parse(localStorage.getItem(FILTRO_COMUN) ?? "{}"); delete g.c; localStorage.setItem(FILTRO_COMUN, JSON.stringify(g)); setFiltroGuardado(g); } catch { /* sin almacenamiento */ }
     start(() => { router.push(path); router.refresh(); });
   }
-  const qs = sp.toString() ? `?${sp.toString()}` : "";
+  // Filtro común (país y fechas): el último que se eligió en cualquier pantalla se recuerda en este navegador y el menú lo
+  // lleva a todas las pestañas, aunque se pase por una pantalla que no lo usa (pedido del dueño, 25-dic-2026).
+  const [filtroGuardado, setFiltroGuardado] = useState<Record<string, string>>({});
+  useEffect(() => {
+    try {
+      const g = JSON.parse(localStorage.getItem(FILTRO_COMUN) ?? "{}") as Record<string, string>;
+      let cambio = false;
+      for (const k of ["c", "d", "h"]) { const v = sp.get(k); if (v && g[k] !== v) { g[k] = v; cambio = true; } }
+      if (cambio) localStorage.setItem(FILTRO_COMUN, JSON.stringify(g));
+      setFiltroGuardado(g);
+    } catch { /* sin almacenamiento */ }
+  }, [sp]);
+  const qsParams = new URLSearchParams(sp.toString());
+  for (const k of ["c", "d", "h"]) if (!qsParams.get(k) && filtroGuardado[k]) qsParams.set(k, filtroGuardado[k]);
+  const qs = qsParams.toString() ? `?${qsParams.toString()}` : "";
 
   // La sociedad que se mira se guarda en el usuario (una para todas sus pestañas y equipos). La barra lateral no se
   // vuelve a dibujar al navegar: si se cambió en otra pestaña, aquí seguiría diciendo la vieja mientras la página ya
@@ -161,7 +179,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     return !it.modulo || tieneModulo(acceso, it.modulo);
   };
 
-  const item = (it: ItemMenu, sangria = false) => {
+  const item = (it: ItemMenu, sangria: boolean | "doble" = false) => {
     if (!visible(it)) return null;
     const activo = path === it.href || path.startsWith(`${it.href}/`);
     return (
@@ -171,7 +189,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
         // del dueño, 5-dic-2026).
         href={it.href === "/agente" ? it.href : `${it.href}${qs}`}
         aria-current={activo ? "page" : undefined}
-        className={`group flex items-center gap-3 rounded-lg py-2 max-lg:py-2.5 pr-3 text-sm transition-colors ${sangria ? "pl-8" : "pl-3"} ${
+        className={`group flex items-center gap-3 rounded-lg py-2 max-lg:py-2.5 pr-3 text-sm transition-colors ${sangria === "doble" ? "pl-[52px]" : sangria ? "pl-8" : "pl-3"} ${
           activo ? "bg-text text-bg font-medium shadow-sm" : "text-text/80 hover:text-text hover:bg-tinte/[0.05]"
         }`}
       >
@@ -193,15 +211,49 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     );
   };
 
+  const estaEn = (it: ItemMenu): boolean => path === it.href || path.startsWith(`${it.href}/`) || (it.hijos ?? []).some(estaEn);
+
+  // Pantalla con submenú dentro de un grupo (Publicidad → Productos y Campañas sin identificar, dueño, 27-dic-2026): el
+  // nombre abre la pantalla y la flecha abre o cierra el submenú. Se abre solo al entrar a cualquiera de ellas. A quien no
+  // ve Publicidad pero sí Productos o Campañas, el nombre solo le abre el submenú.
+  const subgrupo = (it: ItemMenu) => {
+    const hijos = (it.hijos ?? []).filter(visible);
+    if (!hijos.length) return item(it, true);
+    const desplegado = grupos[it.href] ?? estaEn(it);
+    const pendientes = hijos.reduce((a, h) => a + numero(h.href), 0);
+    const alternar = () => setGrupos((g) => ({ ...g, [it.href]: !desplegado }));
+    const flecha = <ChevronDown size={14} className={`shrink-0 transition-transform ${desplegado ? "rotate-180" : ""}`} aria-hidden />;
+    return (
+      <div key={it.href} className="space-y-0.5">
+        {visible(it) ? (
+          <div className="flex items-center gap-0.5">
+            <div className="min-w-0 flex-1">{item(it, true)}</div>
+            <button type="button" onClick={alternar} aria-expanded={desplegado} aria-label={`${desplegado ? "Cerrar" : "Abrir"} el submenú de ${it.label}`}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2.5 text-muted hover:bg-tinte/[0.05] hover:text-text">
+              {!desplegado && <Contador n={pendientes} />}{flecha}
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={alternar} aria-expanded={desplegado}
+            className="flex w-full items-center gap-3 rounded-lg py-2 max-lg:py-2.5 pl-8 pr-3 text-left text-sm text-text/80 transition-colors hover:bg-tinte/[0.05] hover:text-text">
+            <Icono href={it.href} /><span className="flex-1 truncate">{it.label}</span>{!desplegado && <Contador n={pendientes} />}{flecha}
+          </button>
+        )}
+        {desplegado && hijos.map((h) => item(h, "doble"))}
+      </div>
+    );
+  };
+
   // Grupo plegable (Logistics, Productos): se ve como cualquier otro ítem del menú y al tocarlo despliega sus pantallas,
   // un poco a la derecha cuando el grupo lleva «sangria» (Logistics y Productos, 25-nov-2026). Cerrado, salvo que se esté en una
   // de sus pantallas; con el grupo cerrado, el número de pendientes de sus pantallas sale al lado del grupo.
   const grupo = (it: ItemMenu) => {
-    const hijos = (it.hijos ?? []).filter(visible);
+    // Un hijo con submenú (Publicidad) sale si la persona ve la pantalla o alguna de las de adentro.
+    const hijos = (it.hijos ?? []).filter((h) => visible(h) || (h.hijos ?? []).some(visible));
     if (!hijos.length) return null;
-    const dentro = hijos.some((h) => path === h.href || path.startsWith(`${h.href}/`));
+    const dentro = hijos.some(estaEn);
     const desplegado = grupos[it.href] ?? dentro;
-    const pendientes = hijos.reduce((a, h) => a + numero(h.href), 0);
+    const pendientes = hijos.reduce((a, h) => a + numero(h.href) + (h.hijos ?? []).filter(visible).reduce((x, n) => x + numero(n.href), 0), 0);
     return (
       <div key={it.href} className="space-y-0.5">
         <button type="button" onClick={() => setGrupos((g) => ({ ...g, [it.href]: !desplegado }))} aria-expanded={desplegado}
@@ -211,7 +263,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           {!desplegado && <Contador n={pendientes} />}
           <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${desplegado ? "rotate-180" : ""}`} aria-hidden />
         </button>
-        {desplegado && hijos.map((h) => item(h, !!it.sangria))}
+        {desplegado && hijos.map((h) => (h.hijos ? subgrupo(h) : item(h, !!it.sangria)))}
       </div>
     );
   };
@@ -252,7 +304,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           <div className="space-y-0.5">
             <div className={`${titulo} !text-amber/90`}>Demostración · septiembre</div>
             {DEMO_RUTAS.map((href) => {
-              const todos = [...MENU_JOALIX.flatMap((it) => [it, ...(it.hijos ?? [])]), ...MENU_EN_VIVO, ...MENU_PRONTO.flatMap((it) => [it, ...(it.hijos ?? [])])];
+              const todos = [...MENU_JOALIX.flatMap((it) => [it, ...(it.hijos ?? []).flatMap((h) => [h, ...(h.hijos ?? [])])]), ...MENU_EN_VIVO, ...MENU_PRONTO.flatMap((it) => [it, ...(it.hijos ?? [])])];
               const it = todos.find((x) => x.href === href) ?? { href, label: DEMO_TITULOS[href] ?? href, emoji: "", estado: "vivo" as const };
               return item({ ...it, soloOwner: false, soloSocios: false });
             })}

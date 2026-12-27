@@ -1,6 +1,7 @@
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { tieneModulo } from "@/lib/modulos";
-import { leerFiltros } from "@/lib/filtros";
+import Link from "next/link";
+import { hoyBogota, leerFiltros } from "@/lib/filtros";
 import { infoCuenta, ordenCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { HomologarCampanas, type CampanaHomologar } from "@/components/homologar-campanas";
@@ -22,15 +23,30 @@ export default async function CampanasSinIdentificarPage({ searchParams }: PageP
   const pedida = f.cuentas?.[0];
   const cuenta = pedida && permitidas.includes(pedida) ? pedida : permitidas.includes("TIENDA_CO") ? "TIENDA_CO" : permitidas[0] ?? "TIENDA_CO";
   const pais = infoCuenta(cuenta);
-  const [{ data, error }, { data: hist }] = await Promise.all([
-    supabase.rpc("prod_campanas", { p_cuenta: cuenta, p_desde: f.desde, p_hasta: f.hasta }),
-    supabase.rpc("prod_productos_historicos", { p_cuenta: cuenta }),
-  ]);
-  const d = data as { campanas: CampanaHomologar[]; productos: string[] } | null;
-  // Lo que la tienda ha vendido en toda su historia (más vendido primero); si algo falla, los nombres de las reglas.
-  const vendidos = (hist as ProductoHistorico[] | null)?.length ? (hist as ProductoHistorico[]) : (d?.productos ?? []).map((producto) => ({ producto, guias: 0 }));
-  // «Testeo» siempre disponible (de primera): campañas de prueba que no son de un producto vendido.
-  const productos = [{ producto: "Testeo", guias: 0 }, ...vendidos.filter((p) => p.producto.trim().toLowerCase() !== "testeo")];
+  const hoy = hoyBogota();
+  // Todas las sin identificar (pedido del dueño, 25-dic-2026): el número del menú cuenta todos los países desde julio; aquí
+  // se ve cuántas hay en cada país y «Ver todas» las junta en una sola vista, sin ir de país en país ni de fecha en fecha.
+  const verTodas = sp.todas === "1";
+  type Datos = { campanas: CampanaHomologar[]; productos: string[] } | null;
+  const cargar = async (c: string, d1: string, d2: string) => {
+    const [{ data, error }, { data: hist }] = await Promise.all([
+      supabase.rpc("prod_campanas", { p_cuenta: c, p_desde: d1, p_hasta: d2 }),
+      supabase.rpc("prod_productos_historicos", { p_cuenta: c }),
+    ]);
+    const d = data as Datos;
+    // Lo que la tienda ha vendido en toda su historia (más vendido primero); si algo falla, los nombres de las reglas.
+    const vendidos = (hist as ProductoHistorico[] | null)?.length ? (hist as ProductoHistorico[]) : (d?.productos ?? []).map((producto) => ({ producto, guias: 0 }));
+    // «Testeo» siempre disponible (de primera): campañas de prueba que no son de un producto vendido.
+    const productos = [{ producto: "Testeo", guias: 0 }, ...vendidos.filter((p) => p.producto.trim().toLowerCase() !== "testeo")];
+    return { c, d, error, productos };
+  };
+  const [actual, ...todo] = await Promise.all([cargar(cuenta, f.desde, f.hasta), ...permitidas.map((c) => cargar(c, "2026-07-01", hoy))]);
+  const { d, error, productos } = actual;
+  const pendientes = todo.map((x) => ({ ...x, sin: (x.d?.campanas ?? []).filter((c) => !c.manual && !c.regla) })).filter((x) => x.sin.length);
+  const totalPend = pendientes.reduce((a, x) => a + x.sin.length, 0);
+  const qsBase = new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string") as [string, string][]);
+  qsBase.delete("todas");
+  const conTodas = new URLSearchParams(qsBase); conTodas.set("todas", "1");
 
   return (
     <>
@@ -41,7 +57,32 @@ export default async function CampanasSinIdentificarPage({ searchParams }: PageP
         inicio="2026-07-01"
         soloCuentas={permitidas}
       />
-      {error || !d ? (
+      {totalPend > 0 && (
+        <div className="card mb-3 flex flex-wrap items-center justify-between gap-3 border-amber/40 p-3 sm:p-4">
+          <div className="text-sm">
+            <span className="font-semibold">{totalPend} {totalPend === 1 ? "campaña sin identificar" : "campañas sin identificar"}</span>
+            <span className="text-muted"> en todos los países desde julio: </span>
+            {pendientes.map((x, i) => (
+              <span key={x.c} className="whitespace-nowrap">{i ? " · " : ""}{infoCuenta(x.c).bandera} {infoCuenta(x.c).nombre} {x.sin.length}</span>
+            ))}
+          </div>
+          {verTodas ? (
+            <Link href={`?${qsBase.toString()}`} className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold hover:bg-tinte/5">← Volver al filtro</Link>
+          ) : (
+            <Link href={`?${conTodas.toString()}`} className="rounded-full bg-amber px-3 py-1.5 text-xs font-bold text-black">Ver las {totalPend}</Link>
+          )}
+        </div>
+      )}
+      {verTodas && totalPend > 0 ? (
+        <div className="space-y-4">
+          {pendientes.map((x) => (
+            <section key={x.c}>
+              <h2 className="mb-2 font-display text-lg font-semibold">{infoCuenta(x.c).bandera} {infoCuenta(x.c).nombre} · {x.sin.length} sin identificar</h2>
+              <HomologarCampanas cuenta={x.c} campanas={x.sin} productos={x.productos} puedeEditar={tieneModulo(u, "campanas")} desde="2026-07-01" hasta={hoy} />
+            </section>
+          ))}
+        </div>
+      ) : error || !d ? (
         <p className="text-sm text-red">No se pudieron cargar las campañas: {error?.message ?? "sin datos"}</p>
       ) : (
         <HomologarCampanas cuenta={cuenta} campanas={d.campanas} productos={productos} puedeEditar={tieneModulo(u, "campanas")} desde={f.desde} hasta={f.hasta} />

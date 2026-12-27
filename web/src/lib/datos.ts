@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { enDemo } from "@/lib/demo-server";
 
 // Consultas de la pestaña Datos compartidas entre bloques: cache() evita repetirlas en la misma petición.
 
@@ -17,6 +18,16 @@ export type Despacho = {
   transportadoras: { nombre: string; envios: number; flete: number }[];
 };
 
+// Recargo de la tarjeta sobre lo que cobra Meta (Davivienda, 2 %): es parte de la publicidad del país y del producto
+// (decisión del dueño, 27-dic-2026). cop en pesos; monto en la moneda del país.
+export type Recargo = { nombre: string; tarjeta: string; cop: number; monto: number; montoDia: number };
+type FilaRecargo = { cuenta: string; tarjeta: string; banco: string; pct: number; cop: number; local: number | null; local_dia: number | null };
+export const leerRecargos = (filas: FilaRecargo[] | null): Recargo[] => [...new Set((filas ?? []).map((x) => x.tarjeta))].map((t) => {
+  const xs = (filas ?? []).filter((x) => x.tarjeta === t);
+  const suma = (k: "cop" | "local" | "local_dia") => xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
+  return { nombre: `Recargo ${Number(xs[0].pct)} % ${xs[0].banco}`, tarjeta: t, cop: suma("cop"), monto: suma("local"), montoDia: suma("local_dia") };
+});
+
 type Gasto = { total: number; detalle: { mes: string; concepto: string; monto: number }[] };
 export type Utilidad = {
   pyg: { plataforma: "Effi" | "Dropi"; concepto: string; monto: number; n: number; excluido: boolean }[];
@@ -25,6 +36,7 @@ export type Utilidad = {
   publicidad: {
     fuente: "diaria" | "mensual" | null; total: number | null; cop: number | null; dias: number | null;
     ultimo: string | null; ultimo_cargado: string | null; cuentas: { nombre: string; cop: number; monto: number }[];
+    recargos: Recargo[]; // recargo de la tarjeta sobre las compras de Meta: ya va sumado en total
   };
   gastos: { meses: string[]; apps: Gasto; admin: Gasto; operativo: Gasto };
   dropi: { ordenes: number; ultima_orden: string | null; ultima_cartera: string | null };
@@ -42,8 +54,19 @@ export const kpiDespacho = cache(async (cuenta: string, desde: string, hasta: st
 
 export const kpiUtilidad = cache(async (cuenta: string, desde: string, hasta: string, plataforma: Plataforma) => {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("kpi_utilidad", args(cuenta, desde, hasta, plataforma));
-  return { data: data as Utilidad | null, error: error?.message ?? null };
+  // La demo está congelada: ahí no se suma el recargo.
+  const [{ data, error }, rec] = await Promise.all([
+    supabase.rpc("kpi_utilidad", args(cuenta, desde, hasta, plataforma)),
+    enDemo().then((demo) => (demo ? null : supabase.rpc("publicidad_recargo", { p_cuentas: [cuenta], p_desde: desde, p_hasta: hasta }))),
+  ]);
+  const u = data as Utilidad | null;
+  if (!u) return { data: null, error: error?.message ?? null };
+  const recargos = leerRecargos((rec?.data ?? null) as FilaRecargo[] | null);
+  const extra = recargos.reduce((a, x) => a + x.monto, 0);
+  return {
+    data: { ...u, publicidad: { ...u.publicidad, recargos, total: extra ? Number(u.publicidad.total ?? 0) + extra : u.publicidad.total }, utilidad_neta: Number(u.utilidad_neta) - extra },
+    error: error?.message ?? rec?.error?.message ?? null,
+  };
 });
 
 export type Pendientes = {

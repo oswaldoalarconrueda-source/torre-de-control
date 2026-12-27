@@ -24,6 +24,8 @@ export type DatosPais = {
   otros?: [string, string | null, string][]; // [campaña, producto, países] con pauta entregada en otro país
   ads_dia: [string, number][];
   meses: Record<string, { factor: number | null; gastos: number; entregas: number }>;
+  recargo?: [string, string | null, number][]; // recargo de la tarjeta sobre la pauta: día, producto (nulo = sin identificar), COP
+  recargoNombre?: string;
   wallet: number | null; // utilidad del PyG de la wallet antes de gastos fijos (Data Experience)
 };
 
@@ -37,8 +39,8 @@ const NOMBRE_ESTADO: Record<string, string> = {
   EN_OFICINA: "Disponible en oficina", INDEMNIZACION: "Indemnización", CANCELADA: "Cancelada",
 };
 
-type Acc = { ent: number; dev: number; pend: number; venta: number; costo: number; flete: number; ful: number; tax: number; fdv: number; ads: number; proy: number; otr: number };
-const Z = (): Acc => ({ ent: 0, dev: 0, pend: 0, venta: 0, costo: 0, flete: 0, ful: 0, tax: 0, fdv: 0, ads: 0, proy: 0, otr: 0 });
+type Acc = { ent: number; dev: number; pend: number; venta: number; costo: number; flete: number; ful: number; tax: number; fdv: number; ads: number; rec: number; proy: number; otr: number }; // ads ya incluye rec (recargo de la tarjeta)
+const Z = (): Acc => ({ ent: 0, dev: 0, pend: 0, venta: 0, costo: 0, flete: 0, ful: 0, tax: 0, fdv: 0, ads: 0, rec: 0, proy: 0, otr: 0 });
 const util = (o: Acc) => o.venta - o.costo - o.flete - o.ful - o.tax - o.fdv - o.ads;
 const sumar = (a: Acc, b: Acc) => { (Object.keys(a) as (keyof Acc)[]).forEach((k) => (a[k] += b[k])); };
 
@@ -117,6 +119,11 @@ export function Productos({ paises, desde, hasta, puedeEditar = false, productos
         const resto = cop - (asg[d] ?? 0);
         if (resto > 1) { const mes = d.slice(0, 7); pre -= resto * fac(mes); if (S.size === 0) get(SIN, d).ads += all ? resto : resto * fac(mes); }
       });
+      (P.recargo ?? []).forEach(([d, p, cop]) => {
+        const mes = d.slice(0, 7), v = all ? cop : cop * fac(mes);
+        pre -= cop * fac(mes);
+        if (p ? okP(p) : S.size === 0) { const o = get(p ?? SINID, d); o.ads += v; o.rec += v; }
+      });
       if (P.wallet != null) { const a = P.wallet - pre; adj += all ? aCOP(a, hasta.slice(0, 7)) : a; }
     });
     if (S.size) adj = 0;
@@ -145,6 +152,7 @@ export function Productos({ paises, desde, hasta, puedeEditar = false, productos
   const uf = up + adj - gt.otr;
   const roi = gt.ads > 0.005 ? (uf / gt.ads) * 100 : null;
   const maxv = Math.max(venta, 1);
+  const nombreRec = (paises.find((P) => P.recargoNombre)?.recargoNombre ?? "Recargo de la tarjeta").replace("Recargo", "recargo");
   const thDias = days.map((d) => <th key={d} title={d} className="text-right">{d.slice(8)}/{d.slice(5, 7)}<div className="text-[10px] text-muted">{DOW[new Date(`${d}T12:00:00Z`).getUTCDay()]}</div></th>);
 
   // ranking
@@ -194,7 +202,7 @@ export function Productos({ paises, desde, hasta, puedeEditar = false, productos
 
   // publicidad por día
   const adsProds = Object.keys(A).filter((p) => A[p].ads > 0.005).sort((a, b) => Number(esSin(a)) - Number(esSin(b)) || A[b].venta - A[a].venta || A[b].ads - A[a].ads);
-  const control = days.map((d) => paises.reduce((s, P) => { const c = P.ads_dia.find((x) => x[0] === d)?.[1] ?? 0; const fac = P.meses[d.slice(0, 7)]?.factor ?? 0; return s + (all ? c : c * fac); }, 0));
+  const control = days.map((d) => paises.reduce((s, P) => { const c = (P.ads_dia.find((x) => x[0] === d)?.[1] ?? 0) + (P.recargo ?? []).reduce((a, x) => a + (x[0] === d ? x[2] : 0), 0); const fac = P.meses[d.slice(0, 7)]?.factor ?? 0; return s + (all ? c : c * fac); }, 0));
   const ordenados = prods.slice().sort((a, b) => Number(esSin(a)) - Number(esSin(b)) || A[b].venta - A[a].venta || A[b].ads - A[a].ads);
 
   // resumen de estados (producto o proveedor, excluyentes)
@@ -264,13 +272,14 @@ export function Productos({ paises, desde, hasta, puedeEditar = false, productos
               ["− Flete de entrega", gt.flete, -1, gt.ent, ""],
               [`− ${fulLbl}`, gt.ful + gt.tax, -1, null, ""],
               ["− Flete de devolución", gt.fdv, -1, gt.dev, ""],
-              ["− Publicidad", gt.ads, -1, null, ""],
+              ["− Publicidad", gt.ads - gt.rec, -1, null, ""],
+              ...(gt.rec > 0.005 ? [[`− Publicidad: ${nombreRec}`, gt.rec, -1, null, ""]] : []),
             ].map(([n, v, s, g, k]) => (
               <FilaCascada key={n as string} nombre={n as string} ancho={Math.abs(v as number) / maxv} barra={k === "base" ? "base" : "neg"}
                 cant={g as number | null} valor={k === "base" ? fmz(v as number) : Math.abs(v as number) < 0.005 ? "–" : fmz((v as number) * (s as number))} pct={k === "base" ? "100 %" : pc(v as number)} />
             ))}
             <FilaCascada nombre="= Utilidad antes de gastos fijos" total ancho={Math.abs(gtU) / maxv} barra={gtU < 0 ? "neg" : "pos"} cant={gt.ent} valor={fmz(gtU)} pct={pc(gtU)} clase={cls(gtU)} />
-            <FilaCascada nombre={`− Proyección: ${entero(Math.round(gt.pend))} guías pendientes que se devuelvan`} ancho={gt.proy / maxv} barra="neg" cant={gt.pend} valor={Math.abs(gt.proy) < 0.005 ? "–" : fmz(-gt.proy)} pct={pc(gt.proy)} />
+            <FilaCascada nombre={`− Provisión: ${entero(Math.round(gt.pend))} guías pendientes que se devuelvan`} ancho={gt.proy / maxv} barra="neg" cant={gt.pend} valor={Math.abs(gt.proy) < 0.005 ? "–" : fmz(-gt.proy)} pct={pc(gt.proy)} />
             <FilaCascada nombre="= Utilidad proyectada" total ancho={Math.abs(up) / maxv} barra={up < 0 ? "neg" : "pos"} cant={gt.ent} valor={fmz(up)} pct={pc(up)} clase={cls(up)} />
             <FilaCascada nombre="± Ajuste de conciliación con wallet (reversos, garantías, guías sin acreditar, promedio de proyección)" ancho={Math.abs(adj) / maxv} barra={adj < 0 ? "neg" : "pos"} cant={null} valor={Math.abs(adj) < 0.005 ? "–" : fmz(adj)} pct={pc(adj)} clase={cls(adj)} />
             <FilaCascada nombre="− Otros gastos del mes (aplicaciones, nómina, administrativo, operativo) promediados por entrega" ancho={gt.otr / maxv} barra="neg" cant={gt.ent} valor={Math.abs(gt.otr) < 0.005 ? "–" : fmz(-gt.otr)} pct={pc(gt.otr)} />
@@ -377,7 +386,8 @@ export function Productos({ paises, desde, hasta, puedeEditar = false, productos
                 <tr key={p}><td className="text-left">{esSin(p) ? <i>{p}</i> : p}{marcaProducto(p)}</td>{days.map((d) => <td key={d} className="num text-right">{fm(M[p][d]?.ads ?? 0)}</td>)}<td className="num text-right font-semibold">{fm(A[p].ads)}</td></tr>
               ))}
               <tr className="font-semibold"><td className="text-left">Total publicidad</td>{days.map((d) => <td key={d} className="num text-right">{fm(tot[d]?.ads ?? 0)}</td>)}<td className="num text-right">{fm(gt.ads)}</td></tr>
-              <tr className="text-muted"><td className="text-left">Control: gasto real de las cuentas</td>{control.map((v, i) => <td key={days[i]} className="num text-right">{fm(v)}</td>)}<td className="num text-right">{fm(control.reduce((a, b) => a + b, 0))}</td></tr>
+              {gt.rec > 0.005 && <tr className="text-amber"><td className="text-left">De ese total, {nombreRec}</td>{days.map((d) => <td key={d} className="num text-right">{fm(tot[d]?.rec ?? 0)}</td>)}<td className="num text-right">{fm(gt.rec)}</td></tr>}
+              <tr className="text-muted"><td className="text-left">Control: gasto real de las cuentas{gt.rec > 0.005 ? " + recargo" : ""}</td>{control.map((v, i) => <td key={days[i]} className="num text-right">{fm(v)}</td>)}<td className="num text-right">{fm(control.reduce((a, b) => a + b, 0))}</td></tr>
             </tbody>
           </table>
         </div>

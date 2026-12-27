@@ -28,7 +28,22 @@ export function FiltrosBar({ cuentas, rangos, hoy, desde, hasta, seleccion, conF
   // Un solo país a la vez: los países nunca se suman entre sí. Solo Global (varios) deja elegir varios y juntarlos.
   const elegido = seleccion?.[0] ?? cuentas[0];
   // Si el país de la dirección no está entre los que el usuario puede ver, se pasa al primero que sí.
+  // Filtro común: si se llega a la pantalla sin país o sin fechas en la dirección (un enlace que no los lleva), se ponen
+  // los últimos que se eligieron en cualquier pantalla (los guarda el menú en este navegador).
   useEffect(() => {
+    try {
+      const g = JSON.parse(localStorage.getItem("centro.filtro-comun") ?? "{}") as Record<string, string>;
+      const cambios: Record<string, string> = {};
+      if (path.startsWith("/agente")) throw 0; // el Agente abre siempre en Colombia y hoy (pedido del dueño, 5-dic)
+      if (conFechas && !sp.get("d") && !sp.get("h") && g.d && g.h) { cambios.d = g.d; cambios.h = g.h; }
+      if (!varios && !sp.get("c") && g.c && !g.c.includes(",") && cuentas.includes(g.c)) cambios.c = g.c;
+      if (Object.keys(cambios).length) {
+        const p = new URLSearchParams(sp.toString());
+        for (const [k, v] of Object.entries(cambios)) p.set(k, v);
+        router.replace(`${path}?${p.toString()}`, { scroll: false });
+        return;
+      }
+    } catch { /* sin almacenamiento */ }
     if (!varios && cuentas.length && elegido && !cuentas.includes(elegido)) ir({ c: cuentas[0] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elegido, cuentas.join(","), varios]);

@@ -74,7 +74,7 @@ export function PygWallet({ cuenta, lineas, despachos, entregas, variasPlataform
   );
 }
 
-function Tabla({ titulo, color, lineas, total, etiquetaTotal, incluida, alternar, $, despachos, conPlataforma, nom }: {
+function Tabla({ titulo, color, lineas, total, etiquetaTotal, incluida, alternar, $, despachos, nom }: {
   titulo: string; color: string; lineas: LineaPyg[]; total: number; etiquetaTotal: string;
   incluida: (l: LineaPyg) => boolean; alternar: (l: LineaPyg) => void; $: (v: number) => string; despachos: number; conPlataforma: boolean; nom: (p: string) => string;
 }) {
@@ -90,6 +90,7 @@ function Tabla({ titulo, color, lineas, total, etiquetaTotal, incluida, alternar
           <thead>
             <tr className="text-[11px] uppercase tracking-widest font-mono text-muted">
               <th className="text-left font-medium pl-3">Concepto</th>
+              <th className="text-left font-medium px-2">Plataforma</th>
               <th className="text-right font-medium px-2">Cant.</th>
               <th className="text-right font-medium px-2">Valor</th>
               <th className="text-right font-medium pr-3">Promedio</th>
@@ -103,12 +104,9 @@ function Tabla({ titulo, color, lineas, total, etiquetaTotal, incluida, alternar
               return (
                 <tr key={l.key} className={on ? "" : "opacity-45"}>
                   <td className="rounded-l-xl border-l-4 bg-tinte/[0.03] pl-3 pr-2 py-2.5" style={{ borderColor: c }}>
-                    <label className="flex items-center gap-2.5 cursor-pointer">
+                    <label className="flex flex-wrap items-center gap-x-2.5 gap-y-1 cursor-pointer">
                       <input type="checkbox" checked={on} onChange={() => alternar(l)} className="size-4 shrink-0 accent-[var(--blue)]" />
                       <span className={`font-semibold ${on ? "" : "line-through"}`}>{l.concepto}</span>
-                      {(l.plataforma === "Ambas" || conPlataforma) && (
-                        <span className="rounded-full border px-2 py-0.5 text-[10px] font-mono font-semibold" style={{ color: c, borderColor: `color-mix(in srgb, ${c} 45%, transparent)` }}>{nom(l.plataforma)}</span>
-                      )}
                       {l.aFlujo && (
                         <Link href="/flujo-caja" className="rounded-full border border-line px-2 py-0.5 text-[10px] font-mono text-muted hover:text-text">ver detalle en Flujo de Caja ↗</Link>
                       )}
@@ -116,16 +114,20 @@ function Tabla({ titulo, color, lineas, total, etiquetaTotal, incluida, alternar
                     <div className="mt-1.5 h-0.5 rounded-full" style={{ width: `${(Math.abs(l.monto) / max) * 100}%`, background: `color-mix(in srgb, ${c} 60%, transparent)` }} />
                     {l.nota && <div className="text-[11px] text-muted mt-0.5">{l.nota}</div>}
                   </td>
+                  <td className="bg-tinte/[0.03] px-2 py-2.5 align-middle">
+                    <span className="whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-mono font-semibold" style={{ color: c, borderColor: `color-mix(in srgb, ${c} 45%, transparent)` }}>{nom(l.plataforma)}</span>
+                  </td>
                   <td className="bg-tinte/[0.03] px-2 text-right num font-mono text-muted">{l.n != null ? entero(l.n) : "–"}</td>
-                  <td className={`bg-tinte/[0.03] px-2 text-right num font-semibold ${on ? "" : "line-through"}`}>{$(l.monto)}</td>
-                  <td className="rounded-r-xl bg-tinte/[0.03] pr-3 text-right num text-muted">{prom != null ? $(prom) : "—"}</td>
+                  <td className={`whitespace-nowrap bg-tinte/[0.03] px-2 text-right num font-semibold ${on ? "" : "line-through"}`}>{$(l.monto)}</td>
+                  <td className="whitespace-nowrap rounded-r-xl bg-tinte/[0.03] pr-3 text-right num text-muted">{prom != null ? $(prom) : "—"}</td>
                 </tr>
               );
             })}
             <tr>
               <td className="rounded-l-xl border-l-4 bg-tinte/[0.06] pl-3 py-2.5 font-semibold" style={{ borderColor: color }}>{etiquetaTotal}</td>
               <td className="bg-tinte/[0.06]" />
-              <td className="bg-tinte/[0.06] px-2 text-right num font-semibold">{$(total)}</td>
+              <td className="bg-tinte/[0.06]" />
+              <td className="whitespace-nowrap bg-tinte/[0.06] px-2 text-right num font-semibold">{$(total)}</td>
               <td className="rounded-r-xl bg-tinte/[0.06]" />
             </tr>
           </tbody>

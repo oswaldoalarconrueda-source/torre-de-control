@@ -5,6 +5,8 @@ import { diaCorto, entero, haceCuanto, pct, mensajeError } from "@/lib/formato";
 import { infoCuenta, ordenCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { GastoPorDia } from "@/components/charts";
+import { enDemo } from "@/lib/demo-server";
+import { leerRecargos } from "@/lib/datos";
 import { Kpi, Panel, TablaScroll, Vacio } from "@/components/ui";
 import { TablaCuentasAds, type CuentaAds } from "@/components/publicidad-cuentas";
 import { Doble, cop, enLocal, portafolio } from "@/components/publicidad-montos";
@@ -92,13 +94,15 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
   const hasta = f.hasta > hoy ? hoy : f.hasta;
 
   const supabase = await createClient();
-  const [{ data, error }, { data: pedidos }, { data: porDivisa }] = await Promise.all([
+  const [{ data, error }, { data: pedidos }, { data: porDivisa }, rec] = await Promise.all([
     supabase.rpc("publicidad_resumen", { p_cuentas: f.cuentas, p_desde: f.desde, p_hasta: hasta }),
     // Pedidos por día (📝 Pedidos plataformas): Lucid a mano + icomfly automático (Colombia desde el 22-nov). Con el gasto
     // del mismo día dan el CPA real.
     supabase.from("v_pedidos_dia").select("cuenta,fecha,pedidos").gte("fecha", f.desde).lte("fecha", hasta),
     // Lo que cobró Meta en la moneda de cada cuenta publicitaria (dólares, quetzales o pesos), por país.
     supabase.rpc("publicidad_por_divisa", { p_cuentas: f.cuentas, p_desde: f.desde, p_hasta: hasta }),
+    // Recargo de la tarjeta sobre lo que cobra Meta (Davivienda, 2 %), por país. En la demo no va: está congelada.
+    enDemo().then((demo) => (demo ? null : supabase.rpc("publicidad_recargo", { p_cuentas: f.cuentas, p_desde: f.desde, p_hasta: hasta }))),
   ]);
   const r = data as Resumen | null;
   const tiendas = [...(r?.por_tienda ?? [])].sort((a, b) => ordenCuenta(a.cuenta) - ordenCuenta(b.cuenta));
@@ -122,6 +126,9 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
   // Países con alguna cuenta publicitaria que cobra en dólares (u otra moneda): ahí salen siempre las tres monedas.
   const conUsd = [...new Set(divisas.filter((x) => x.divisa !== "COP" && Number(x.cop) > 0).map((x) => x.cuenta))];
   const mismaMoneda = (c: string) => divisas.filter((x) => x.cuenta === c && Number(x.cop) > 0).every((x) => x.divisa === infoCuenta(c).divisa);
+  const filasRec = ((rec?.data ?? []) as Parameters<typeof leerRecargos>[0] & object).filter((x) => tiendas.some((t) => t.cuenta === x.cuenta));
+  const recargos = leerRecargos(filasRec);
+  const recargoCop = recargos.reduce((a, x) => a + x.cop, 0);
   const sociedades = new Set(tiendas.map((t) => infoCuenta(t.cuenta).sociedad ?? "Joalix AA Group"));
   const paises = tiendas.map((t) => ({ cuenta: t.cuenta, nombre: infoCuenta(t.cuenta).nombre, color: COLOR[infoCuenta(t.cuenta).pais] ?? "#8a94a8", divisa: infoCuenta(t.cuenta).divisa }));
   const conGasto = r?.por_dia.length ? new Set(r.por_dia.map((d) => d.fecha)).size : 0;
@@ -167,6 +174,35 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
           />
         ))}
       </div>
+
+      {recargoCop > 0 && (
+        <Panel titulo="Publicidad con el recargo de la tarjeta" detalle="El banco cobra un recargo por cada compra de Meta. Es parte del gasto de publicidad: se carga a cada país y producto según la cuenta publicitaria que pagó esa tarjeta, y así resta en el PyG." className="mb-3">
+          <TablaScroll>
+            <thead><tr><th className="text-left">País</th><th className="text-right">Gasto en Meta</th>{recargos.map((x) => <th key={x.tarjeta} className="text-right">{x.nombre} ····{x.tarjeta}</th>)}<th className="text-right">Total publicidad</th></tr></thead>
+            <tbody>
+              {tiendas.map((t) => {
+                const suyos = filasRec.filter((x) => x.cuenta === t.cuenta);
+                const sumaCop = suyos.reduce((a, x) => a + Number(x.cop), 0), sumaLocal = suyos.reduce((a, x) => a + Number(x.local_dia ?? 0), 0);
+                const local = infoCuenta(t.cuenta).divisa === "COP" ? null : t.local == null ? null : Number(t.local);
+                return (
+                  <tr key={t.cuenta}>
+                    <td className="whitespace-nowrap">{infoCuenta(t.cuenta).bandera} {infoCuenta(t.cuenta).nombre}</td>
+                    <td className="text-right num"><Doble local={local} enCop={Number(t.monto)} cuenta={t.cuenta} /></td>
+                    {recargos.map((x) => {
+                      const xs = suyos.filter((y) => y.tarjeta === x.tarjeta);
+                      return <td key={x.tarjeta} className="text-right num text-amber"><Doble local={local == null ? null : xs.reduce((a, y) => a + Number(y.local_dia ?? 0), 0)} enCop={xs.reduce((a, y) => a + Number(y.cop), 0)} cuenta={t.cuenta} /></td>;
+                    })}
+                    <td className="text-right num"><Doble local={local == null ? null : local + sumaLocal} enCop={Number(t.monto) + sumaCop} cuenta={t.cuenta} fuerte /></td>
+                  </tr>
+                );
+              })}
+              {tiendas.length > 1 && (
+                <tr className="font-semibold"><td>Total en pesos</td><td className="text-right num">{cop(r?.total)}</td>{recargos.map((x) => <td key={x.tarjeta} className="text-right num text-amber">{cop(x.cop)}</td>)}<td className="text-right num">{cop(Number(r?.total) + recargoCop)}</td></tr>
+              )}
+            </tbody>
+          </TablaScroll>
+        </Panel>
+      )}
 
       <Panel titulo="Gasto por día" detalle={`Por país de entrega${r?.ultimo_dia ? ` · último día con gasto: ${diaCorto(r.ultimo_dia)}` : ""}`} className="mb-3">
         {r?.por_dia.length

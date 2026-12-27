@@ -127,7 +127,7 @@
  },
  {
   "c": "Utilidad y proyección",
-  "t": "Proyección: si lo pendiente termina en devolución (\"el sello\")",
+  "t": "Provisión: si lo pendiente termina en devolución (\"el sello\")",
   "d": "Escenario de peor caso: supone que todo lo pendiente (en tránsito, novedad, pendiente, disponible en oficina) termina devuelto. Mide cuánto se perdería.",
   "f": "Guías pendientes × flete de devolución promedio + fulfillment ya cobrado.",
   "w": "Ventas (panel de Proyección)"
@@ -267,16 +267,16 @@
  },
  {
   "c": "Utilidad y reparto",
-  "t": "Provisión 10%",
-  "d": "Parte de la utilidad que no se reparte mes a mes, reservada para imprevistos (el negocio hasta hoy no paga impuestos).",
-  "f": "Utilidad total × 10%, solo si la utilidad es positiva; se muestra en las tres monedas.",
+  "t": "Provisión (ya no se usa)",
+  "d": "Antes se guardaba el 10% de la utilidad para imprevistos. Desde el 27-dic-2026 no se guarda: se reparte el 100% en todos los períodos de 2026.",
+  "f": "0% de la utilidad total.",
   "w": "Utilidad"
  },
  {
   "c": "Utilidad y reparto",
-  "t": "A repartir (90%)",
+  "t": "A repartir (100%)",
   "d": "Utilidad que sí se reparte entre socios.",
-  "f": "Utilidad total − provisión del 10%.",
+  "f": "Igual a la utilidad total; mitad para cada socio.",
   "w": "Utilidad"
  },
  {

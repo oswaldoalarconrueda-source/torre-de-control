@@ -20,17 +20,18 @@ export async function EstadoPyG({ f, plataforma }: { f: Filtros; plataforma: Pla
   const lineas: LineaPyg[] = [
     ...u.pyg.map((l) => ({
       key: `${l.plataforma}|${l.concepto}`, plataforma: l.plataforma, concepto: l.concepto, n: l.n, monto: Number(l.monto),
-      tipo: INGRESOS.includes(l.concepto) || (l.concepto === "Transferencias entre wallets" && Number(l.monto) > 0) ? "ingreso" as const : "egreso" as const,
+      tipo: INGRESOS.includes(l.concepto) || ((l.concepto === "Transferencias entre wallets" || l.concepto.startsWith("Reembolso del proveedor")) && Number(l.monto) > 0) ? "ingreso" as const : "egreso" as const,
       excluidoInicial: l.excluido, aFlujo: l.excluido,
     })),
-    { key: "Ambas|Inversión Ads", plataforma: "Ambas", concepto: "Inversión Ads (Meta)", n: null, monto: -(u.publicidad.total ?? 0), tipo: "egreso", excluidoInicial: false },
+    { key: "Ambas|Inversión Ads", plataforma: "Ambas", concepto: "Inversión Ads (Meta)", n: null, monto: -((u.publicidad.total ?? 0) - u.publicidad.recargos.reduce((a, x) => a + x.monto, 0)), tipo: "egreso", excluidoInicial: false },
+    ...u.publicidad.recargos.map((x) => ({ key: `Ambas|${x.nombre}`, plataforma: "Ambas" as const, concepto: `Inversión Ads: ${x.nombre.toLowerCase().replace("davivienda", "Davivienda")}`, n: null, monto: -x.monto, tipo: "egreso" as const, excluidoInicial: false })),
     ...(u.proyeccion.detalle ?? []).map((p) => ({
-      key: `${p.plataforma}|Proyección`, plataforma: p.plataforma, concepto: "Proyección: pendientes → devolución", n: null, monto: -p.total,
-      tipo: "egreso" as const, excluidoInicial: false, nota: `${p.n} pendientes`,
+      key: `${p.plataforma}|Proyección`, plataforma: p.plataforma, concepto: "Provisión: pendientes → devolución", n: p.n, monto: -p.total,
+      tipo: "egreso" as const, excluidoInicial: false,
     })),
-    { key: "Ambas|Apps", plataforma: "Ambas", concepto: "Gastos por aplicaciones", n: null, monto: -u.gastos.apps.total, tipo: "egreso", excluidoInicial: false },
-    { key: "Ambas|Admin", plataforma: "Ambas", concepto: "Gastos administrativos", n: null, monto: -u.gastos.admin.total, tipo: "egreso", excluidoInicial: false },
-    { key: "Ambas|Operativo", plataforma: "Ambas", concepto: "Gasto operativo", n: null, monto: -u.gastos.operativo.total, tipo: "egreso", excluidoInicial: false },
+    { key: "Ambas|Apps", plataforma: "Ambas", concepto: "Otros gastos (aplicaciones)", n: null, monto: -u.gastos.apps.total, tipo: "egreso", excluidoInicial: false },
+    { key: "Ambas|Admin", plataforma: "Ambas", concepto: "Nómina", n: null, monto: -u.gastos.admin.total, tipo: "egreso", excluidoInicial: false },
+    { key: "Ambas|Operativo", plataforma: "Ambas", concepto: "Gastos operativos", n: null, monto: -u.gastos.operativo.total, tipo: "egreso", excluidoInicial: false },
   ];
 
   return (

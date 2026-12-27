@@ -2,7 +2,7 @@
 
 export type Filtros = { cuentas: string[] | null; desde: string; hasta: string };
 export type Rango = { id: string; label: string; d: string; h: string };
-type SP = Record<string, string | string[] | undefined>;
+export type SP = Record<string, string | string[] | undefined>;
 
 // Primer día con datos cargados (guías desde 2025-01-01): base del atajo "Todo el rango".
 export const INICIO_DATOS = "2025-01-01";

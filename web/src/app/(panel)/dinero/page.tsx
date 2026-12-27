@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { createClient, exigirModulo } from "@/lib/supabase/server";
+import { kpiUtilidad } from "@/lib/datos";
 import { leerFiltros, rpcArgs } from "@/lib/filtros";
 import { dias, dinero, entero, fechaHora, mensajeError } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
@@ -15,7 +17,12 @@ const ORDEN = ["Recaudo de venta", "Indemnizaciones", "Crédito revertido", "Cos
 
 export default async function DineroPage({ searchParams }: PageProps<"/dinero">) {
   await exigirModulo("dinero");
-  const f = leerFiltros(await searchParams);
+  const sp = await searchParams;
+  const f = leerFiltros(sp);
+  // Dos vistas (pedido del dueño, 25-dic-2026): por fecha de la guía (por defecto: todos los movimientos de la wallet de las
+  // guías creadas en el periodo, sin importar cuándo cayeron, para ver cómo va el mes; sin provisiones) y por fecha del
+  // movimiento (lo que entró y salió de la wallet esos días, como siempre).
+  const porGuia = sp.vista !== "movimiento";
   const supabase = await createClient();
   const [{ data: w, error }, { data: wd }, { data: sl }, { data: tr }] = await Promise.all([
     supabase.rpc("kpi_wallet", rpcArgs(f)),
@@ -23,16 +30,33 @@ export default async function DineroPage({ searchParams }: PageProps<"/dinero">)
     supabase.rpc("kpi_sin_liquidar", rpcArgs(f)),
     supabase.rpc("kpi_transportadoras", rpcArgs(f)),
   ]);
-  const lineas = (w ?? []) as Linea[];
+  const cuentaSel = f.cuentas?.[0] ?? "TIENDA_CO";
+  const guia = porGuia ? await kpiUtilidad(cuentaSel, f.desde, f.hasta, "effi") : null;
+  const lineasGuia: Linea[] = (guia?.data?.pyg ?? []).filter((l) => l.plataforma === "Effi" && Number(l.monto) !== 0).map((l) => ({
+    cuenta: cuentaSel, divisa: infoCuenta(cuentaSel).divisa, linea: l.concepto, movimientos: l.n, total: Number(l.monto),
+    grupo: l.excluido ? "caja" : Number(l.monto) > 0 ? "ingreso" : "egreso",
+  }));
+  const lineas = porGuia ? lineasGuia : (w ?? []) as Linea[];
   const cuentas = [...new Set(lineas.map((l) => l.cuenta))];
+  const enlaceVista = (v: string) => {
+    const q = new URLSearchParams(Object.entries(sp).filter(([, x]) => typeof x === "string") as [string, string][]);
+    if (v === "guia") q.delete("vista"); else q.set("vista", v);
+    return `?${q.toString()}`;
+  };
   const sinLiq = (sl ?? []) as SinLiq[];
   const transp = ((tr ?? []) as Transp[]).filter((t) => t.entregadas > 0);
 
   return (
     <>
-      <Encabezado titulo="💰 Wallet y PyG Effi" subtitulo="Movimientos del wallet de Effi por fecha del movimiento. Cada país en su moneda; los retiros van aparte (caja), fuera del PyG." f={f} />
-      {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
-      {!cuentas.length && !error && <div className="card p-6"><Vacio>Sin movimientos de wallet en este periodo.</Vacio></div>}
+      <Encabezado titulo="💰 Wallet y PyG Effi" subtitulo={porGuia
+        ? "Todos los movimientos del wallet de Effi de las guías creadas en el periodo, caigan cuando caigan: así se ve cómo va el mes. Sin provisiones. Cada país en su moneda; los retiros y transferencias van aparte (caja), fuera del PyG."
+        : "Movimientos del wallet de Effi por fecha del movimiento. Cada país en su moneda; los retiros van aparte (caja), fuera del PyG."} f={f} />
+      <div className="mb-3 inline-flex rounded-full border border-line p-0.5 text-xs font-semibold">
+        <Link href={enlaceVista("guia")} scroll={false} className={`rounded-full px-3 py-1.5 ${porGuia ? "bg-blue text-white" : "text-muted hover:text-text"}`}>Por fecha de la guía</Link>
+        <Link href={enlaceVista("movimiento")} scroll={false} className={`rounded-full px-3 py-1.5 ${!porGuia ? "bg-blue text-white" : "text-muted hover:text-text"}`}>Por fecha del movimiento</Link>
+      </div>
+      {(porGuia ? guia?.error : error) && <p className="text-sm text-red mb-4">{mensajeError((porGuia ? guia?.error : error?.message) ?? "")}</p>}
+      {!cuentas.length && !(porGuia ? guia?.error : error) && <div className="card p-6"><Vacio>Sin movimientos de wallet en este periodo.</Vacio></div>}
 
       <div className="grid lg:grid-cols-2 xl:grid-cols-3 gap-3">
         {cuentas.map((c) => {
@@ -50,7 +74,7 @@ export default async function DineroPage({ searchParams }: PageProps<"/dinero">)
             <section key={c} className="card p-5">
               <header className="flex items-center justify-between mb-3">
                 <h2 className="font-display text-lg font-semibold">{i.bandera} {i.nombre}</h2>
-                <span className="text-xs text-muted">PyG Effi · {i.divisa}</span>
+                <span className="text-xs text-muted">PyG Effi · {i.divisa}{porGuia ? " · por fecha de la guía" : ""}</span>
               </header>
               <div className="card-glow rounded-xl border border-line p-4 mb-4">
                 <div className="text-xs text-muted">Utilidad bruta Effi (antes de publicidad y gastos fijos)</div>
@@ -60,7 +84,7 @@ export default async function DineroPage({ searchParams }: PageProps<"/dinero">)
               <Bloque titulo="Ingresos" filas={ingresos} total={tIng} cuenta={c} />
               <Bloque titulo="Egresos" filas={egresos} total={tEgr} cuenta={c} />
               <Bloque titulo="Reversiones (concepto propio)" filas={reversiones} total={tRev} cuenta={c} />
-              {caja.length > 0 && <Bloque titulo="Caja (fuera del PyG)" filas={caja} total={caja.reduce((a, l) => a + Number(l.total), 0)} cuenta={c} tenue />}
+              {caja.length > 0 && <Bloque titulo={porGuia ? "Caja (fuera del PyG, por fecha del movimiento)" : "Caja (fuera del PyG)"} filas={caja} total={caja.reduce((a, l) => a + Number(l.total), 0)} cuenta={c} tenue />}
             </section>
           );
         })}

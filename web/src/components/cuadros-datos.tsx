@@ -1,4 +1,8 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { getUsuario } from "@/lib/supabase/server";
+import { esSocio } from "@/lib/modulos";
+import type { Utilidad } from "@/lib/datos";
 import { Info } from "lucide-react";
 import type { Filtros } from "@/lib/filtros";
 import { kpiPendientes, kpiUtilidad, rangoDatos, type Plataforma } from "@/lib/datos";
@@ -7,7 +11,7 @@ import { infoCuenta } from "@/lib/paises";
 import { COLOR_ESTADO } from "./charts";
 
 // Recuadros del final de Datos (como en el Dashboard Joalix): inconsistencias pendientes de pago,
-// proyección de lo pendiente a devolución y los gastos del mes (aplicaciones, administrativos, operativo).
+// proyección de lo pendiente a devolución y el resumen de gastos (publicidad, nómina, operativos y otros).
 
 const COLOR_PLATAFORMA = { Effi: "var(--blue)", Dropi: "var(--amber)" } as const;
 const NOMBRE_ESTADO: Record<string, string> = { EN_TRANSITO: "EN TRÁNSITO", NOVEDAD: "NOVEDAD", EN_OFICINA: "DISPONIBLE EN OFICINA", PENDIENTE: "PENDIENTE" };
@@ -19,6 +23,9 @@ const fechaCorta = (iso: string) => `${Number(iso.slice(8, 10))}-${MESES[Number(
 
 // parte "pendientes" va debajo del PyG; parte "gastos" (con la nota final) cierra la página.
 export async function CuadrosDatos({ f, plataforma, parte }: { f: Filtros; plataforma: Plataforma; parte: "pendientes" | "gastos" }) {
+  const usuario = parte === "gastos" ? await getUsuario() : null;
+  const socio = !!usuario && esSocio(usuario);
+  const qs = `?c=${f.cuentas?.[0] ?? ""}&d=${f.desde}&h=${f.hasta}`;
   const cuenta = f.cuentas?.[0] ?? "TIENDA_CO";
   const [{ data: p, error }, { data: u }, rango] = await Promise.all([
     kpiPendientes(cuenta, f.desde, f.hasta, plataforma),
@@ -37,13 +44,9 @@ export async function CuadrosDatos({ f, plataforma, parte }: { f: Filtros; plata
 
   return (
     <>
-      {u && (
-        <>
-          <Gastos titulo="Gastos por aplicaciones (mensual)" lineas={u.gastos.apps.detalle} meses={u.gastos.meses} $={$} totalLabel="Total gastos por aplicaciones" />
-          <Gastos titulo="Gastos administrativos (mensual)" lineas={u.gastos.admin.detalle} meses={u.gastos.meses} $={$} totalLabel="Total gastos administrativos" nomina />
-          <Gastos titulo="Gasto operativo (mensual)" lineas={u.gastos.operativo.detalle} meses={u.gastos.meses} $={$} totalLabel="Total gasto operativo" />
-        </>
-      )}
+      {/* Pedido del dueño (26-dic-2026): aquí solo el resumen de gastos y solo para el dueño y los socios; el detalle está en
+          el menú 💸 Gastos (Nómina, Gastos operativos, Otros gastos y Publicidad). */}
+      {u && socio && <ResumenGastos u={u} $={$} qs={qs} />}
       <p className="text-xs text-muted mt-4 leading-relaxed">
         No incluye retiros de wallet ni gasto publicitario salvo lo indicado en el PyG. Ganancia/utilidad en la tabla de estados solo se reconoce en ENTREGADO
         (venta − costo de mercancía − flete − otros costos). {info.nombre}
@@ -121,15 +124,15 @@ function Inconsistencias({ p, $, nom }: { p: NonNullable<Awaited<ReturnType<type
 function Proyeccion({ filas, $, bodega, nom }: { filas: NonNullable<Awaited<ReturnType<typeof kpiPendientes>>["data"]>["proyeccion"]; $: (v: number) => string; bodega?: string; nom: (p: string) => string }) {
   const n = filas.reduce((a, x) => a + x.n, 0), flete = filas.reduce((a, x) => a + x.flete_proyectado, 0), full = filas.reduce((a, x) => a + Number(x.fulfillment), 0);
   return (
-    <Recuadro titulo="Proyección: si lo pendiente termina en devolución"
+    <Recuadro titulo="Provisión: si lo pendiente termina en devolución"
       ayuda="Peor caso: todo lo que sigue abierto en el periodo (en tránsito, novedad, en oficina, pendiente) termina devuelto. Se proyecta el flete de devolución promedio real de cada plataforma. El costo de mercancía no aplica en devolución. El fulfillment ya cobrado ya está en el PyG. Cuando una guía se entrega, sale de aquí y su resultado pasa a positivo.">
       <table className="w-full border-separate border-spacing-y-1.5 text-sm">
         <thead>
           <tr>
             <th className={`${TH} text-left`}>Plataforma</th><th className={`${TH} text-right`}>Estado actual</th><th className={`${TH} text-right`}># Órdenes</th>
-            <th className={`${TH} text-right`}>Flete devolución proyectado</th>
+            <th className={`${TH} text-right`}>Flete devolución provisionado</th>
             {bodega && <th className={`${TH} text-right`}>Fulfillment ({bodega})</th>}
-            <th className={`${TH} text-right`}>Pérdida total proyectada</th>
+            <th className={`${TH} text-right`}>Pérdida total provisionada</th>
           </tr>
         </thead>
         <tbody>
@@ -150,7 +153,7 @@ function Proyeccion({ filas, $, bodega, nom }: { filas: NonNullable<Awaited<Retu
           })}
           {!filas.length && <tr><td colSpan={6} className="text-sm text-muted py-4 text-center">Nada pendiente en el periodo.</td></tr>}
           <tr>
-            <td className="rounded-l-xl border-l-4 border-text bg-tinte/[0.06] pl-3 py-2.5 font-semibold" colSpan={2}>TOTAL PROYECTADO</td>
+            <td className="rounded-l-xl border-l-4 border-text bg-tinte/[0.06] pl-3 py-2.5 font-semibold" colSpan={2}>TOTAL PROVISIÓN</td>
             <td className="bg-tinte/[0.06] px-3 text-right num font-semibold">{entero(n)}</td>
             <td className="bg-tinte/[0.06] px-3 text-right num font-semibold">{$(flete)}</td>
             {bodega && <td className="bg-tinte/[0.06] px-3 text-right num font-semibold">{$(full)}</td>}
@@ -163,7 +166,7 @@ function Proyeccion({ filas, $, bodega, nom }: { filas: NonNullable<Awaited<Retu
 }
 
 // Gastos del mes en moneda local. La nómina (administrativos) viene por quincena: "Daniel (1-15 sep)".
-function Gastos({ titulo, lineas, meses, $, totalLabel, nomina }: {
+export function TablaGastos({ titulo, lineas, meses, $, totalLabel, nomina }: {
   titulo: string; lineas: { mes: string; concepto: string; monto: number }[]; meses: string[]; $: (v: number) => string; totalLabel: string; nomina?: boolean;
 }) {
   const leer = (l: (typeof lineas)[number]) => {
@@ -215,6 +218,36 @@ function Gastos({ titulo, lineas, meses, $, totalLabel, nomina }: {
       {sinDatos.length > 0 && (
         <p className="text-xs text-amber mt-2">Sin gastos cargados para {sinDatos.map((m) => `${MESES_LARGO[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`).join(", ")}.</p>
       )}
+    </Recuadro>
+  );
+}
+
+// Resumen de gastos del periodo: lo mismo que resta el PyG de arriba. Cada cifra lleva a su pantalla del menú 💸 Gastos.
+function ResumenGastos({ u, $, qs }: { u: Utilidad; $: (v: number) => string; qs: string }) {
+  const filas = [
+    { nombre: "Publicidad", href: "/publicidad", monto: Number(u.publicidad.total ?? 0), nota: u.publicidad.recargos.map((x) => `Incluye ${x.nombre.toLowerCase().replace("davivienda", "Davivienda")}: ${$(x.monto)}`).join(" · ") },
+    { nombre: "Nómina", href: "/nomina", monto: Number(u.gastos.admin.total ?? 0) },
+    { nombre: "Operativos y otros", href: "/gastos-operativos", monto: Number(u.gastos.operativo.total ?? 0) + Number(u.gastos.apps.total ?? 0) },
+  ];
+  const total = filas.reduce((a, x) => a + x.monto, 0);
+  return (
+    <Recuadro titulo="Resumen de gastos"
+      ayuda="Lo que resta el PyG en este periodo. La publicidad va por día; nómina (gastos administrativos) y operativos y otros por mes completo. El detalle de cada uno está en el menú Gastos.">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {filas.map((x) => (
+          <Link key={x.href} href={`${x.href}${qs}`} className="rounded-xl border border-line bg-tinte/[0.03] p-3 hover:bg-tinte/[0.06] transition-colors">
+            <div className="text-xs text-muted">{x.nombre}</div>
+            <div className="num text-lg font-semibold mt-1">{$(x.monto)}</div>
+            <div className="text-[11px] text-muted mt-1">{total ? `${((x.monto / total) * 100).toFixed(0)} % del total` : "—"} · ver →</div>
+            {"nota" in x && x.nota && <div className="text-[11px] text-amber mt-1">{x.nota}</div>}
+          </Link>
+        ))}
+        <Link href={`/gastos${qs}`} className="rounded-xl border border-text/30 bg-tinte/[0.06] p-3 hover:bg-tinte/[0.09] transition-colors">
+          <div className="text-xs text-muted">Total gastos</div>
+          <div className="num text-lg font-semibold mt-1">{$(total)}</div>
+          <div className="text-[11px] text-muted mt-1">Resumen por mes →</div>
+        </Link>
+      </div>
     </Recuadro>
   );
 }

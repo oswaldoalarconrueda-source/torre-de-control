@@ -78,6 +78,7 @@ export default async function AgentePage({ searchParams }: PageProps<"/agente">)
         f={{ ...f, desde, hasta }}
         inicio={INICIO_AGENTE}
         soloCuentas={(conAgente ?? []).map((x) => x.cuenta as string)}
+        soloConGuias={false}
       />
       {/* "vigilar" = solo se traen sus órdenes y remisiones (para En vivo); el agente de ese país sigue en prueba. */}
       {!config || config.modo === "vigilar" ? (

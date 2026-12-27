@@ -39,7 +39,7 @@ export async function DespachoEntregado({ f, plataforma }: { f: Filtros; platafo
   const hayAds = ads?.total != null;
   const adsSub = !ads?.fuente ? "Sin publicidad cargada para este periodo."
     : ads.fuente === "mensual" ? "Total mensual de Meta (mes sin dato por día)."
-    : `Meta · ${entero(ads.dias)} días con gasto, hasta ${diaCorto(ads.ultimo)}${ads.ultimo && ads.ultimo < f.hasta ? " (faltan días por cargar)" : ""}. COP convertido con la TRM del mes.`;
+    : `Meta · ${entero(ads.dias)} días con gasto, hasta ${diaCorto(ads.ultimo)}${ads.ultimo && ads.ultimo < f.hasta ? " (faltan días por cargar)" : ""}. COP convertido con la TRM del mes.${ads.recargos.map((x) => ` Incluye ${$(x.monto)} de ${x.nombre.toLowerCase().replace("davivienda", "Davivienda")}.`).join("")}`;
 
   return (
     <section className="space-y-3">
