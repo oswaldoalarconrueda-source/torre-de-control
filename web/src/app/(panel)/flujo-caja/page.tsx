@@ -27,9 +27,9 @@ const pesos = (v: number, signo = false) => `${v < 0 ? "−" : signo && v > 0 ? 
 const n = (x: unknown) => Number(x) || 0;
 const SOCIEDADES = ["Joalix AA Group", "A un clic", "Valka", "Distrilatam"];
 const ETIQUETA_SOCIEDAD: Record<string, string> = { "Joalix AA Group": "Joalix Group & AA", "A un clic": "A un clic", Valka: "Valka", Distrilatam: "Distrilatam" };
-const BANDERA: Record<string, string> = { CO: "🇨🇴", EC: "🇪🇨", GT: "🇬🇹", CR: "🇨🇷", SV: "🇸🇻", HN: "🇭🇳" };
+const BANDERA: Record<string, string> = { DO: "🇩🇴", CO: "🇨🇴", EC: "🇪🇨", GT: "🇬🇹", CR: "🇨🇷", SV: "🇸🇻", HN: "🇭🇳" };
 const GRADIENTE: CSSProperties = { background: "linear-gradient(90deg, #f0a35e, #8a94a8 50%, #4a8bf0)" };
-const PAIS_CUENTA: Record<string, string> = { TIENDA_CO: "CO", TIENDA_EC: "EC", TIENDA_GT: "GT", AUNCLIC_GT: "GT", VALKA_GT: "GT", DROPI_GT: "GT", DROPI_CO: "CO" };
+const PAIS_CUENTA: Record<string, string> = { TIENDA_CO: "CO", TIENDA_EC: "EC", TIENDA_GT: "GT", AUNCLIC_GT: "GT", VALKA_GT: "GT", AUNCLIC_RD: "DO", DROPI_GT: "GT", DROPI_CO: "CO" };
 const enMoneda = (v: number, mo: string | null) => mo === "GTQ" ? `Q${Math.round(v).toLocaleString("es-CO")}` : mo === "USD" ? `US$${v.toLocaleString("es-CO", { maximumFractionDigits: 2 })}` : `$${Math.round(v).toLocaleString("es-CO")}`;
 const finDeMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
 

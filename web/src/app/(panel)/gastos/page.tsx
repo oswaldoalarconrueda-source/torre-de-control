@@ -15,7 +15,7 @@ import { SelectorPeriodo } from "@/components/selector-periodo";
 // ver todos los países juntos o los que se escojan. Los países no se suman en su moneda: con varios, el total va en pesos (≈).
 const INICIO = "2026-07";
 const finMes = (mes: string) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
-type Tasa = { fecha: string; usd_cop: number | null; usd_gtq: number | null; usd_crc: number | null; usd_hnl: number | null };
+type Tasa = { fecha: string; usd_cop: number | null; usd_gtq: number | null; usd_crc: number | null; usd_hnl: number | null; usd_dop: number | null };
 const COLS = [
   { k: "publicidad", nombre: "Publicidad" },
   { k: "nomina", nombre: "Nómina" },
@@ -49,11 +49,13 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
       return {
         cuenta, mes, error,
         recargo: (u?.publicidad.recargos ?? []).reduce((a, x) => a + x.monto, 0), recargoCop: (u?.publicidad.recargos ?? []).reduce((a, x) => a + x.cop, 0), recargoNombre: u?.publicidad.recargos[0]?.nombre,
+        // IVA que Meta cobró aparte del gasto (cuentas «… · IVA 19 %»): ya va dentro de la publicidad, aquí solo se muestra.
+        iva: (u?.publicidad.cuentas ?? []).filter((x) => x.nombre.includes("· IVA")).reduce((a, x) => a + Number(x.monto), 0),
         publicidad: Number(u?.publicidad.total ?? 0), nomina: Number(u?.gastos.admin.total ?? 0),
         operativos: Number(u?.gastos.operativo.total ?? 0) + Number(u?.gastos.apps.total ?? 0),
       };
     }))),
-    supabase.from("app_trm_dia").select("fecha, usd_cop, usd_gtq, usd_crc, usd_hnl").gte("fecha", `${per.sel[0]}-01`).lte("fecha", finMes(per.mes) > hoy ? hoy : finMes(per.mes)),
+    supabase.from("app_trm_dia").select("fecha, usd_cop, usd_gtq, usd_crc, usd_hnl, usd_dop").gte("fecha", `${per.sel[0]}-01`).lte("fecha", finMes(per.mes) > hoy ? hoy : finMes(per.mes)),
   ]);
   const error = celdas.find((x) => x.error)?.error;
 
@@ -62,7 +64,7 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
     const divisa = infoCuenta(x.cuenta).divisa;
     const dias = ((trmData ?? []) as Tasa[]).filter((t) => t.fecha.startsWith(x.mes));
     const prom = (k: keyof Omit<Tasa, "fecha">) => { const v = dias.map((t) => Number(t[k])).filter((n) => n > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
-    const campo = ({ GTQ: "usd_gtq", CRC: "usd_crc", HNL: "usd_hnl" } as const)[divisa as "GTQ" | "CRC" | "HNL"];
+    const campo = ({ GTQ: "usd_gtq", CRC: "usd_crc", HNL: "usd_hnl", DOP: "usd_dop" } as const)[divisa as "GTQ" | "CRC" | "HNL" | "DOP"];
     const factor = divisa === "COP" ? 1 : prom("usd_cop") / (campo ? prom(campo) : 1);
     // Un mes sin gastos vale cero aunque no haya tasa cargada.
     const pasar = (v: number) => (v ? v * factor : 0);
@@ -179,6 +181,11 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
             ) : <Vacio>Sin gastos en {per.etiqueta}.</Vacio>}
             {p.suyas.some((x) => x.recargo > 0) && (
               <p className="text-xs text-amber mt-3">La publicidad ya incluye el {recargoNombre?.toLowerCase().replace("davivienda", "Davivienda")}: {p.suyas.filter((x) => x.recargo > 0).map((x) => `${mesLargo(x.mes)} ${$(x.recargo)}`).join(" · ")}.</p>
+            )}
+            {p.suyas.some((x) => x.iva > 0) && (
+              <p className="text-xs text-amber mt-3">
+                La publicidad ya incluye el IVA del 19 % que Meta cobró encima del gasto de los anuncios ({$(p.suyas.reduce((a, x) => a + x.iva, 0))}): {p.suyas.filter((x) => x.iva > 0).map((x) => `${mesLargo(x.mes)} ${$(x.iva)}`).join(" · ")}.
+              </p>
             )}
             {sinCargar.length > 0 && (
               <p className="text-xs text-amber mt-3">Con publicidad pero sin nómina, operativos ni otros gastos cargados: {sinCargar.map((x) => mesLargo(x.mes)).join(", ")}.</p>

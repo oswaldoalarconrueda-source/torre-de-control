@@ -178,6 +178,8 @@ async function correr() {
       .filter((c) => c.key);
     resumen.sin_key = cuentas.filter((c) => !keys.some((k) => k.slug === c.slug)).map((c) => c.slug);
 
+    const tocaRetiros: string[] = await rpc('effi_retiros_toca').catch(() => []);
+
     // Cuentas en paralelo (cada una tiene su propio límite de peticiones).
     await Promise.all(accs.map(async (acc) => {
       const api = new Effi(acc, deadline);
@@ -185,6 +187,7 @@ async function correr() {
       try {
         await syncIncremental(api, acc, r);
         await syncAnuladas(api, acc, r);
+        if (tocaRetiros.includes(acc.slug)) await syncRetiros(api, acc, r);
         await avanzarJobs(api, acc, r);
       } catch (e) {
         if (e instanceof BudgetExceeded) r.tiempo_agotado = true;
@@ -240,6 +243,27 @@ async function syncAnuladas(api: Effi, acc: Account, r: Record<string, any>) {
   } catch (e) {
     if (e instanceof BudgetExceeded) throw e;
     r.anuladas = `error: ${e}`;
+  }
+}
+
+// Quién recibió cada retiro de wallet y si Effi lo rechazó (28-dic-2026): la wallet trae el retiro y su referencia, pero no el
+// beneficiario. Postgres guarda solo el nombre y el banco. Se piden los últimos 15 días, cada 30 minutos (effi_retiros_toca).
+async function syncRetiros(api: Effi, acc: Account, r: Record<string, any>) {
+  const hasta = Date.now();
+  const params = { fecha_desde: local(hasta - 15 * DAY_MS, acc.tz_offset_min), fecha_hasta: local(hasta, acc.tz_offset_min), por_pagina: PAGE };
+  const guardar = (raw: string) => sb('rpc/effi_ingest_retiros', { method: 'POST', body: `{"p_cuenta":${JSON.stringify(acc.slug)},"p_payload":${raw}}` }).then((n) => n ?? 0);
+  try {
+    const first = await api.get('solicitud_retiro_cuenta_effi', { ...params, pagina: 1 });
+    let n = await guardar(first.raw);
+    for (let p = 2; p <= first.paginas; p++) n += await guardar((await api.get('solicitud_retiro_cuenta_effi', { ...params, pagina: p })).raw);
+    r.retiros = n;
+  } catch (e) {
+    if (e instanceof BudgetExceeded) throw e;
+    r.retiros = `error: ${e}`;
+    await sb('effi_sync_state?on_conflict=cuenta,recurso', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({ cuenta: acc.slug, recurso: 'retiros', cursor_utc: new Date().toISOString(), ultimo_error: String(e).slice(0, 500) }),
+    });
   }
 }
 

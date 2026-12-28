@@ -1,7 +1,7 @@
 import { createClient, exigirModulo, getUsuario } from "@/lib/supabase/server";
 import { esSocio } from "@/lib/modulos";
 import { leerFiltros } from "@/lib/filtros";
-import { infoCuenta } from "@/lib/paises";
+import { infoCuenta, inicioSociedad } from "@/lib/paises";
 import { enDemo } from "@/lib/demo-server";
 import { kpiUtilidad } from "@/lib/datos";
 import { Encabezado } from "@/components/encabezado";
@@ -10,13 +10,13 @@ import type { ProductoHistorico } from "@/components/asignar-producto";
 
 // 📦 Productos (skill "menu-productos-joalix"): un país a la vez, en su moneda. La publicidad sale de Meta por API y se
 // asigna a cada producto por el nombre de la campaña (reglas + homologación manual en /productos/homologar).
-const INICIO_PRODUCTOS = "2026-07-01";
 
 export default async function ProductosPage({ searchParams }: PageProps<"/productos">) {
   await exigirModulo("productos");
   const sp = await searchParams;
   const base = leerFiltros(sp);
-  const desde = base.desde < INICIO_PRODUCTOS ? INICIO_PRODUCTOS : base.desde;
+  const inicio = inicioSociedad([base.cuentas?.[0] ?? "TIENDA_CO"]);
+  const desde = base.desde < inicio ? inicio : base.desde;
   const f = { ...base, desde, hasta: base.hasta < desde ? desde : base.hasta };
   const cuenta = f.cuentas?.[0] ?? "TIENDA_CO";
   const pais = infoCuenta(cuenta);
@@ -40,7 +40,7 @@ export default async function ProductosPage({ searchParams }: PageProps<"/produc
         titulo="📦 Productos"
         subtitulo={`${pais.bandera} ${pais.nombre} · ventas, costos, publicidad y utilidad por producto, en ${pais.divisa}. La publicidad se asigna por el nombre de la campaña.`}
         f={f}
-        inicio={INICIO_PRODUCTOS}
+        inicio={inicio}
       />
       {error || !d ? (
         <p className="text-sm text-red">No se pudieron cargar los productos: {error?.message ?? "sin datos"}</p>

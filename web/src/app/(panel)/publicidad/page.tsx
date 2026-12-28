@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { createClient, exigirSocio } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros, type Filtros } from "@/lib/filtros";
 import { diaCorto, entero, haceCuanto, pct, mensajeError } from "@/lib/formato";
-import { infoCuenta, ordenCuenta } from "@/lib/paises";
+import { infoCuenta, inicioSociedad, ordenCuenta } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { GastoPorDia } from "@/components/charts";
 import { enDemo } from "@/lib/demo-server";
@@ -80,20 +80,21 @@ function CpaReal({ porDia, pedidos, conUsd }: { porDia: Dia[]; pedidos: { cuenta
     </Panel>
   );
 }
-// La publicidad de la sociedad empieza en julio de 2026: lo anterior no es de Joalix AA Group.
-const INICIO_PUBLICIDAD = "2026-07-01";
 
 export default async function PublicidadPage({ searchParams }: PageProps<"/publicidad">) {
   await exigirSocio(); // solo dueño y socios
   const sp = await searchParams;
   const base = leerFiltros(sp);
   const lista = typeof sp.c === "string" ? sp.c.split(",").filter((x) => /^[A-Z0-9_]+$/.test(x)) : [];
-  const desde = base.desde < INICIO_PUBLICIDAD ? INICIO_PUBLICIDAD : base.desde;
+  const supabase = await createClient();
+  // La publicidad empieza con la sociedad que se está viendo: Joalix en julio de 2026, A un clic en agosto.
+  const { data: activas } = await supabase.from("effi_accounts").select("slug").eq("activa", true).eq("tipo", "tienda");
+  const inicio = inicioSociedad(lista.length ? lista : (activas ?? []).map((t) => t.slug as string));
+  const desde = base.desde < inicio ? inicio : base.desde;
   const f: Filtros = { ...base, desde, hasta: base.hasta < desde ? desde : base.hasta, cuentas: lista.length ? lista : null };
   const hoy = hoyBogota();
   const hasta = f.hasta > hoy ? hoy : f.hasta;
 
-  const supabase = await createClient();
   const [{ data, error }, { data: pedidos }, { data: porDivisa }, rec] = await Promise.all([
     supabase.rpc("publicidad_resumen", { p_cuentas: f.cuentas, p_desde: f.desde, p_hasta: hasta }),
     // Pedidos por día (📝 Pedidos plataformas): Lucid a mano + icomfly automático (Colombia desde el 22-nov). Con el gasto
@@ -148,7 +149,7 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
         subtitulo="Gasto en Meta por país, día, cuenta publicitaria y campaña. Llega solo por la API de Meta cada hora (un token por portafolio); el país de entrega del anuncio decide la tienda. Cada cifra va en pesos y, debajo, en la moneda del país con la tasa del día del gasto. Si las cuentas publicitarias cobran en dólares, cada país muestra primero lo que cobró Meta en dólares y luego su conversión."
         f={f}
         varios
-        inicio={INICIO_PUBLICIDAD}
+        inicio={inicio}
       />
       {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
 
@@ -217,7 +218,7 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
       {unica && r?.por_dia.length ? (
         <Panel
           titulo={`Detalle por día en ${div}`}
-          detalle={`Gasto de cada día pasado a ${div} con la tasa de ese día: pesos ÷ TRM (pesos por dólar, Banco de la República)${div === "GTQ" ? " × quetzales por dólar (Banguat)" : div === "CRC" ? " × colones por dólar (venta, publicada por Banguat)" : ""}`}
+          detalle={`Gasto de cada día pasado a ${div} con la tasa de ese día: pesos ÷ TRM (pesos por dólar, Banco de la República)${div === "GTQ" ? " × quetzales por dólar (Banguat)" : div === "CRC" ? " × colones por dólar (venta, publicada por Banguat)" : div === "DOP" ? " × pesos dominicanos por dólar (venta, publicada por Banguat)" : ""}`}
           className="mb-3"
         >
           <TablaScroll>
@@ -234,7 +235,7 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
                   <td>{diaCorto(d.fecha)}</td>
                   <td className="text-right num text-muted">{cop(d.monto)}</td>
                   <td className="text-right num text-muted">{d.usd_cop == null ? "—" : Number(d.usd_cop).toLocaleString("es-CO", { minimumFractionDigits: 2 })}</td>
-                  {div !== "USD" && <td className="text-right num text-muted">{(div === "GTQ" ? d.usd_gtq : d.usd_crc) == null ? "—" : Number(div === "GTQ" ? d.usd_gtq : d.usd_crc).toLocaleString("es-CO", { minimumFractionDigits: div === "GTQ" ? 5 : 2 })}</td>}
+                  {div !== "USD" && <td className="text-right num text-muted">{(div === "GTQ" ? d.usd_gtq : div === "CRC" ? d.usd_crc : d.local && d.usd ? d.local / d.usd : null) == null ? "—" : Number(div === "GTQ" ? d.usd_gtq : div === "CRC" ? d.usd_crc : d.local && d.usd ? d.local / d.usd : null).toLocaleString("es-CO", { minimumFractionDigits: div === "GTQ" ? 5 : 2 })}</td>}
                   <td className="text-right num font-semibold">{exacto(d.local)}</td>
                 </tr>
               ))}

@@ -16,6 +16,8 @@ export type CampanaHomologar = {
   primer_gasto?: string | null; ultimo_gasto?: string | null; // toda la historia, no solo el periodo
   creada?: string | null; inicio?: string | null; fin?: string | null; estado?: string | null; // de la API de Meta
   otros_paises?: string | null; // pauta entregada en otro país que se carga a esta tienda (* rojo)
+  en_casa?: boolean; // salió (toda o en parte) en el país de la tienda
+  error_pais?: boolean; // salió en Colombia por error: su producto es «Error: se pautó en Colombia», fijo
 };
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -71,6 +73,7 @@ export function HomologarCampanas({ cuenta, campanas, productos, puedeEditar, de
   const productoDe = (c: CampanaHomologar) => c.manual ?? c.regla ?? SIN_PRODUCTO;
   const sinId = campanas.filter((c) => !c.manual && !c.regla);
   const total = campanas.reduce((s, c) => s + c.cop, 0);
+  const nCampanas = new Set(campanas.map((c) => c.campana)).size; // una campaña puede venir en dos filas (su país y Colombia)
   const totalSin = sinId.reduce((s, c) => s + c.cop, 0);
   // Cada filtro: todas las palabras escritas tienen que estar en el texto de esa columna.
   const coincide = (texto: string, filtro: string) => normal(filtro).split(/\s+/).filter(Boolean).every((w) => normal(texto).includes(w));
@@ -81,17 +84,19 @@ export function HomologarCampanas({ cuenta, campanas, productos, puedeEditar, de
   const totalLista = lista.reduce((s, c) => s + c.cop, 0);
   // Pauta entregada en otro país (pedido del dueño, 25-nov-2026): va aparte, al final, con el gasto por país, para que se
   // vea que no es de esta tienda (p. ej. campañas de A un clic que salieron en Colombia y se cargan a Honduras).
-  const propias = lista.filter((c) => !c.otros_paises);
-  const fuera = lista.filter((c) => c.otros_paises);
+  // Se ve siempre, también en «Sin identificar» (28-dic-2026): así las filas suman lo mismo que el total de arriba.
+  const esFuera = (c: CampanaHomologar) => !!c.otros_paises && !c.en_casa;
+  const propias = lista.filter((c) => !esFuera(c));
+  const fuera = campanas.filter((c) => esFuera(c) && coincide(c.campana, fCampana) && coincide(c.cuentas, fCuenta) && coincide(productoDe(c), fProducto));
   const nombresPais = (p: string) => [...new Set(p.split(","))].map(nombrePais).join(" y ");
   const porPais = [...fuera.reduce((m, c) => m.set(nombresPais(c.otros_paises!), (m.get(nombresPais(c.otros_paises!)) ?? 0) + c.cop), new Map<string, number>())]
     .sort((a, b) => b[1] - a[1]);
-  const totalFuera = campanas.filter((c) => c.otros_paises).reduce((s, c) => s + c.cop, 0);
+  const totalFuera = campanas.filter(esFuera).reduce((s, c) => s + c.cop, 0);
 
   const fila = (c: CampanaHomologar) => {
               const actual = c.manual ?? c.regla;
               return (
-                <tr key={c.campana}>
+                <tr key={`${c.campana}|${c.error_pais ? 1 : 0}`}>
                   <td data-l="Campaña" className="text-left max-w-[26rem] whitespace-normal break-words font-medium max-md:col-span-6">{c.campana}<MarcaOtroPais paises={c.otros_paises} /></td>
                   <td data-l="Cuenta" className="text-left text-muted max-w-[10rem] truncate max-md:col-span-6" title={c.cuentas}>{c.cuentas}</td>
                   <td data-l="Gasto (COP)" className="num text-right max-md:col-span-4 max-md:text-left">{dinero(c.cop, "TIENDA_CO")}</td>
@@ -102,14 +107,14 @@ export function HomologarCampanas({ cuenta, campanas, productos, puedeEditar, de
                       <span>
                         {actual}{" "}
                         <span className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] ${c.manual ? "bg-blue-2/15 text-blue-2" : "bg-tinte/5 text-muted"}`} title={c.manual ? `Asignado por ${c.asignado_por ?? "—"}` : `Regla: ${c.patron}`}>
-                          {c.manual ? "a mano" : "regla"}
+                          {c.error_pais ? "por el país" : c.manual ? "a mano" : "regla"}
                         </span>
                       </span>
                     ) : <i className="text-amber">Sin identificar</i>}
                   </td>
                   {puedeEditar && (
                     <td data-l="Asignar" className="text-left max-md:col-span-6">
-                      <AsignarProducto cuenta={cuenta} campana={c.campana} productos={productos} actual={actual} quitar={!!c.manual} />
+                      {c.error_pais ? <span className="text-muted">–</span> : <AsignarProducto cuenta={cuenta} campana={c.campana} productos={productos} actual={actual} quitar={!!c.manual} />}
                     </td>
                   )}
                 </tr>
@@ -122,7 +127,7 @@ export function HomologarCampanas({ cuenta, campanas, productos, puedeEditar, de
         <div>
           <h2 className="font-display text-base font-semibold">Campañas del periodo</h2>
           <p className="text-xs text-muted mt-0.5">
-            {entero(campanas.length)} campañas · {dinero(total, "TIENDA_CO")} · sin identificar: {entero(sinId.length)} ({dinero(totalSin, "TIENDA_CO")}
+            {entero(nCampanas)} campañas · {dinero(total, "TIENDA_CO")} · sin identificar: {entero(sinId.length)} ({dinero(totalSin, "TIENDA_CO")}
             {total > 0 ? `, ${((totalSin / total) * 100).toFixed(1).replace(".", ",")} %` : ""})
             {totalFuera > 0 && <> · <span className="text-red">{dinero(totalFuera, "TIENDA_CO")} en otros países (abajo)</span></>}
           </p>
@@ -130,7 +135,7 @@ export function HomologarCampanas({ cuenta, campanas, productos, puedeEditar, de
         <div className="flex gap-1 rounded-full border border-line p-0.5 text-sm">
           {(["sin", "todas"] as const).map((v) => (
             <button key={v} onClick={() => setVista(v)} className={`rounded-full px-3 py-1 ${vista === v ? "bg-blue-2 text-white" : "text-muted"}`}>
-              {v === "sin" ? `Sin identificar (${sinId.length})` : `Todas (${campanas.length})`}
+              {v === "sin" ? `Sin identificar (${sinId.length})` : `Todas (${nCampanas})`}
             </button>
           ))}
         </div>
@@ -181,8 +186,8 @@ export function HomologarCampanas({ cuenta, campanas, productos, puedeEditar, de
 
       {fuera.length > 0 && (
         <div className="mt-5 rounded-xl border border-red/40 bg-red/5 p-3 sm:p-4">
-          <h3 className="font-display text-sm font-semibold text-red">🌎 Gasto en otros países · {dinero(fuera.reduce((s, c) => s + c.cop, 0), "TIENDA_CO")}</h3>
-          <p className="mt-0.5 text-xs text-muted">Campañas que salieron en un país donde esta sociedad no tiene tienda; el gasto se carga a esta tienda, pero sus ventas no pueden estar aquí.</p>
+          <h3 className="font-display text-sm font-semibold text-red">🌎 Gasto en otros países · {entero(fuera.length)} campaña{fuera.length === 1 ? "" : "s"} · {dinero(fuera.reduce((s, c) => s + c.cop, 0), "TIENDA_CO")}</h3>
+          <p className="mt-0.5 text-xs text-muted">Campañas que salieron en un país donde esta sociedad no tiene tienda; el gasto se carga a esta tienda, pero sus ventas no pueden estar aquí. Lo que salió en Colombia va al producto «Error: se pautó en Colombia»; si la campaña también salió en su país, esa parte sigue en su producto.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {porPais.map(([pais, cop]) => (
               <span key={pais} className="rounded-full border border-red/40 bg-panel px-3 py-1 text-xs font-semibold">

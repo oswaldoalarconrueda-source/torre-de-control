@@ -59,8 +59,8 @@ async function trmColombia(desde: string, hasta: string) {
   return porDia;
 }
 
-// moneda 2 = dólar (quetzales por dólar); 16 = colón costarricense (colones por dólar).
-async function banguat(desde: string, hasta: string, moneda: 2 | 16) {
+// moneda 2 = dólar (quetzales por dólar); 16 = colón costarricense (colones por dólar); 39 = peso dominicano (28-dic-2026, A un clic RD).
+async function banguat(desde: string, hasta: string, moneda: 2 | 16 | 39) {
   const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
   const xml = await conReintento(async () => {
     const r = await fetch('https://www.banguat.gob.gt/variables/ws/TipoCambio.asmx', {
@@ -90,17 +90,18 @@ Deno.serve(async (req) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || desde > hoy) return json(400, { ok: false, mensaje: 'desde inválido (AAAA-MM-DD)' });
     // Una semana antes para tener con qué rellenar los primeros días si les falta la tasa.
     const ini = masDias(desde, -7);
-    const [cop, gtq, crc] = await Promise.all([trmColombia(ini, hasta), banguat(ini, hasta, 2), banguat(ini, hasta, 16)]);
-    const filas: { fecha: string; usd_cop: number; usd_gtq: number; usd_crc: number | null }[] = [];
-    let ultCop: number | undefined, ultGtq: number | undefined, ultCrc: number | undefined;
+    const [cop, gtq, crc, dop] = await Promise.all([trmColombia(ini, hasta), banguat(ini, hasta, 2), banguat(ini, hasta, 16), banguat(ini, hasta, 39)]);
+    const filas: { fecha: string; usd_cop: number; usd_gtq: number; usd_crc: number | null; usd_dop: number | null }[] = [];
+    let ultCop: number | undefined, ultGtq: number | undefined, ultCrc: number | undefined, ultDop: number | undefined;
     for (let d = ini; d <= hasta; d = masDias(d, 1)) {
       ultCop = cop.get(d) ?? ultCop;
       ultGtq = gtq.get(d) ?? ultGtq;
       ultCrc = crc.get(d) ?? ultCrc;
-      if (d >= desde && ultCop && ultGtq && (cop.has(d) || d <= hoy)) filas.push({ fecha: d, usd_cop: ultCop, usd_gtq: ultGtq, usd_crc: ultCrc ?? null });
+      ultDop = dop.get(d) ?? ultDop;
+      if (d >= desde && ultCop && ultGtq && (cop.has(d) || d <= hoy)) filas.push({ fecha: d, usd_cop: ultCop, usd_gtq: ultGtq, usd_crc: ultCrc ?? null, usd_dop: ultDop ?? null });
     }
     if (filas.length) await sb('app_trm_dia?on_conflict=fecha', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(filas) });
-    return json(200, { ok: true, desde, hasta: filas.at(-1)?.fecha ?? null, dias: filas.length, trm_colombia: cop.size, banguat: gtq.size, colon: crc.size });
+    return json(200, { ok: true, desde, hasta: filas.at(-1)?.fecha ?? null, dias: filas.length, trm_colombia: cop.size, banguat: gtq.size, colon: crc.size, peso_dominicano: dop.size });
   } catch (e) {
     return json(500, { ok: false, mensaje: String((e as Error).message ?? e).slice(0, 300) });
   }

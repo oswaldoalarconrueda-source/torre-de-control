@@ -274,7 +274,7 @@ function IngresosPorDia({ datos, rango, hoy, cargando, titulo, filtro, onRango }
   // El día de hoy va incompleto: no cuenta para el promedio (salvo que sea el único).
   const cerrados = dias.filter((d) => d < hoy);
   const promedio = cerrados.length ? cerrados.reduce((a, d) => a + (porDia.get(d) ?? 0), 0) / cerrados.length : entro;
-  const p = (v: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: divisa, currencyDisplay: divisa === "USD" ? "symbol" : "narrowSymbol", maximumFractionDigits: divisa === "COP" || divisa === "CRC" ? 0 : 2 }).format(v);
+  const p = (v: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: divisa, currencyDisplay: divisa === "USD" ? "symbol" : "narrowSymbol", maximumFractionDigits: divisa === "COP" || divisa === "CRC" || divisa === "DOP" ? 0 : 2 }).format(v);
   const rangos = rangosRapidos(hoy, INICIO_INGRESOS);
   rangos.splice(3, 0, { id: "30d", label: "Últimos 30 días", d: sumarDias(hoy, -29), h: hoy });
   return (

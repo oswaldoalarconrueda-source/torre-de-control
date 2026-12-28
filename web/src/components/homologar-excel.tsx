@@ -102,7 +102,7 @@ export function SubirExcel({ cuenta, campanas, productos }: { cuenta: string; ca
       const iCod = cab.indexOf(COL_CODIGO), iCam = cab.indexOf(COL_CAMPANA), iProd = cab.indexOf(COL_PRODUCTO), iCom = cab.indexOf(COL_COMENTARIO);
       if (iCam < 0 || iProd < 0) throw new Error(`No encuentro las columnas "${COL_CAMPANA}" y "${COL_PRODUCTO}": sube el archivo que se exportó desde aquí.`);
       const porNombre = new Map(productos.map((p) => [normal(p.producto), p.producto]));
-      const porCampana = new Map(campanas.map((c) => [c.campana, c]));
+      const porCampana = new Map(campanas.filter((c) => !c.error_pais).map((c) => [c.campana, c]));
       let otraTienda = 0, vacias = 0;
       const lista: Propuesta[] = [];
       for (const r of filas.slice(1)) {

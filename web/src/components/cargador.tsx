@@ -39,9 +39,9 @@ async function verificar(l: Lectura): Promise<{ cuenta: string; por: string } | 
   const filas = l.filas as Record<string, unknown>[];
   const tiendas = l.tipo === "dropi_ordenes" ? [...new Set(filas.map((f) => f.tienda).filter(Boolean) as string[])] : [];
   // Órdenes: Dropi y Drop por su número; cartera y billetera por la orden de cada movimiento; icomfly por la guía.
-  const ordenes = l.tipo === "icomfly_pedidos" ? []
+  const ordenes = l.tipo === "icomfly_pedidos" || l.tipo === "smart_billetera" ? []
     : [...new Set(filas.map((f) => (l.tipo === "dropi_ordenes" || l.tipo === "drop_ordenes" || l.tipo === "smart_pedidos" ? f.id : f.orden_id)).filter((x) => x != null) as number[])];
-  const guias = l.tipo === "icomfly_pedidos" ? [...new Set(filas.map((f) => f.guia).filter(Boolean) as string[])] : [];
+  const guias = l.tipo === "icomfly_pedidos" || l.tipo === "smart_billetera" ? [...new Set(filas.map((f) => f.guia).filter(Boolean) as string[])] : [];
   const { data } = await createClient().rpc("dropi_verificar", { p_tiendas: tiendas, p_ordenes: ordenes.slice(0, 5000), p_guias: guias.slice(0, 5000) });
   const v = (data ?? {}) as { tiendas?: Record<string, string[]>; ordenes?: Record<string, number>; guias?: Record<string, number> };
   const porTienda = [...new Set(Object.values(v.tiendas ?? {}).flat())];
@@ -104,7 +104,10 @@ export function Cargador({ tiendas }: { tiendas: string[] }) {
     setSubiendo(true);
     const supabase = createClient();
     // Del archivo más viejo al más nuevo: si dos archivos traen el mismo dato, queda el más reciente.
-    const cola = items.filter((x) => x.estado === "leido" && x.lectura && listo(x)).sort((a, b) => a.archivo.lastModified - b.archivo.lastModified);
+    // La billetera de Smart va al final: cruza por la guía con los pedidos ya guardados (si no, la ganancia quedaría doble).
+    const alFinal = (x: Item) => (x.lectura?.tipo === "smart_billetera" ? 1 : 0);
+    const cola = items.filter((x) => x.estado === "leido" && x.lectura && listo(x))
+      .sort((a, b) => alFinal(a) - alFinal(b) || a.archivo.lastModified - b.archivo.lastModified);
     for (const it of cola) {
       const l = it.lectura!;
       cambiar(it.key, { estado: "subiendo", avance: 0 });

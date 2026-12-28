@@ -122,7 +122,8 @@ export default async function PagosPublicidadPage({ searchParams }: PageProps<"/
   // Gasto de Meta por cuenta publicitaria y país (sin TikTok).
   const gasto = new Map<string, Map<string, number>>();
   for (const r of gastoR.data ?? []) {
-    const k = String(r.cuenta_ads);
+    // El IVA que cobró Meta («VALKA GT 1 · IVA 19 %») se junta con su cuenta: los pagos ya lo traen incluido.
+    const k = String(r.cuenta_ads).split(" · IVA")[0];
     if (k.startsWith("TikTok")) continue;
     const m = gasto.get(k) ?? new Map<string, number>();
     m.set(String(r.cuenta), (m.get(String(r.cuenta)) ?? 0) + n(r.monto_cop));

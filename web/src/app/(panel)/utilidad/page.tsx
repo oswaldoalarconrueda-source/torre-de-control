@@ -6,7 +6,8 @@ import { kpiUtilidad } from "@/lib/datos";
 import { Panel, TablaScroll, Vacio } from "@/components/ui";
 
 // 📈 Utilidad (pedido del dueño, 25-dic-2026): la misma estructura del proyecto anterior para sacar las utilidades y lo que
-// se reparten los socios. Por período: utilidad de cada país en quetzales, dólares y pesos (la moneda propia en negrita, las
+// se reparten los socios. La moneda principal es el peso colombiano (dueño, 27-dic-2026; antes era el quetzal): reparto, saldos
+// y acumulados van en pesos. Por período: utilidad de cada país en pesos, dólares y quetzales (la moneda propia en negrita, las
 // demás convertidas con la TRM del período), se reparte el 100 % (sin provisión desde el 27-dic-2026; provision_pct
 // queda en 0 y sus renglones solo salen si algún período la usa), cuentas T por socio (le corresponde / retirado / saldo) y los dividendos pagados con su plataforma.
 // Un período cerrado guarda su base congelada (no cambia aunque los datos se corrijan; la diferencia sale como alerta);
@@ -19,18 +20,21 @@ type Periodo = {
   reparto: Socio[]; nota: string | null;
 };
 type Dividendo = { id: number; periodo_id: number | null; fecha: string; socio: string; concepto: string; plataforma: string | null; moneda: string; monto: number };
-type Trm = { usd_cop: number; usd_gtq: number; usd_crc: number; usd_hnl: number };
+type Trm = { usd_cop: number; usd_gtq: number; usd_crc: number; usd_hnl: number; usd_dop: number };
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const fecha = (d: string) => `${d.slice(8, 10)}-${MESES[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
-const SIMBOLO: Record<string, string> = { GTQ: "Q", USD: "$", COP: "$", CRC: "₡", HNL: "L" };
+const SIMBOLO: Record<string, string> = { GTQ: "Q", USD: "$", COP: "$", CRC: "₡", HNL: "L", DOP: "RD$" };
 const plata = (v: number, div: string) => {
   const dec = div === "USD" ? 2 : 0;
   const n = Math.abs(v).toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec });
   return `${v < 0 ? "−" : ""}${SIMBOLO[div] ?? div} ${n}`;
 };
 const NOMBRE_MONEDA: Record<string, string> = { GTQ: "quetzales", COP: "pesos colombianos", USD: "dólares" };
-const COLUMNAS = ["GTQ", "USD", "COP"] as const;
+const NOMBRE_COLUMNA = { COP: "Pesos (COP)", USD: "Dólares (USD)", GTQ: "Quetzales (GTQ)" } as const;
+const COLUMNAS = ["COP", "USD", "GTQ"] as const;
+/** Moneda principal: en ella se reparte, se lleva el saldo de cada socio y se acumula. */
+const PRINCIPAL = "COP" as const;
 // Regla del dueño (27-dic-2026): él paga la pauta con sus tarjetas y el banco le cobra el 4x1000 al sacar esa plata. La sociedad
 // lo cubre completo: 0,4 % de toda la pauta, desde agosto de 2026 (no lo que el banco haya cobrado en cada pago).
 const GMF_PAUTA = 0.004;
@@ -66,8 +70,8 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
     <header className="mb-5">
       <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">📈 Utilidad</h1>
       <p className="text-sm text-muted mt-1.5">
-        Reparto entre socios · utilidad de cada país en quetzales, dólares y pesos (la moneda propia en negrita; las demás son un supuesto con la
-        TRM del período). Se reparte el 100 %: cuentas T por socio con lo que le corresponde, lo que ya retiró y el saldo.
+        Reparto entre socios · moneda principal: peso colombiano. Utilidad de cada país en pesos, dólares y quetzales (la moneda propia en negrita; las demás son un
+        supuesto con la TRM del período). Se reparte el 100 %: cuentas T por socio con lo que le corresponde, lo que ya retiró y el saldo.
       </p>
     </header>
   );
@@ -79,16 +83,16 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   // Todos los períodos se calculan en vivo con el PyG del Centro de Control (kpi_utilidad), también los ya repartidos
   // (decisión del dueño, 25-dic-2026: julio + agosto con el cálculo nuevo, no con la base del proyecto anterior). Lo que
   // se retiró de más o de menos en cada reparto no se corrige: se va acumulando en el saldo de cada socio.
-  const { data: trmData } = await supabase.from("app_trm_dia").select("fecha, usd_cop, usd_gtq, usd_crc, usd_hnl")
+  const { data: trmData } = await supabase.from("app_trm_dia").select("fecha, usd_cop, usd_gtq, usd_crc, usd_hnl, usd_dop")
     .gte("fecha", periodos[0].desde).lte("fecha", hoy);
-  // Los retiros en otra moneda pasan a quetzales con la tasa del día en que salieron (decisión del dueño, 27-dic-2026), no con
+  // Los retiros en otra moneda pasan a pesos con la tasa del día en que salieron (decisión del dueño, 27-dic-2026), no con
   // el promedio del período. Salen de wallets en su propia moneda, así que Effi no les aplica ninguna tasa de cambio.
   const tasaDelDia = (f: string, div: string) => {
     const x = (trmData ?? []).filter((t) => t.fecha <= f && Number(t.usd_gtq) > 0).reduce<NonNullable<typeof trmData>[number] | null>((a, t) => (!a || t.fecha > a.fecha ? t : a), null);
-    const porUsd: Record<string, number> = x ? { USD: 1, COP: Number(x.usd_cop), GTQ: Number(x.usd_gtq), CRC: Number(x.usd_crc), HNL: Number(x.usd_hnl) } : {};
-    return div === "GTQ" ? 1 : porUsd[div] / porUsd.GTQ; // unidades de esa moneda por cada quetzal
+    const porUsd: Record<string, number> = x ? { USD: 1, COP: Number(x.usd_cop), GTQ: Number(x.usd_gtq), CRC: Number(x.usd_crc), HNL: Number(x.usd_hnl), DOP: Number(x.usd_dop) } : {};
+    return div === PRINCIPAL ? 1 : porUsd[PRINCIPAL] / porUsd[div]; // pesos por cada unidad de esa moneda
   };
-  const retiroGtq = (d: Dividendo) => d.monto / tasaDelDia(d.fecha, d.moneda);
+  const retiroCop = (d: Dividendo) => d.monto * tasaDelDia(d.fecha, d.moneda);
   const calcular = async (per: Periodo) => {
     const hastaReal = per.hasta > hoy ? hoy : per.hasta;
     // TRM del período: la guardada (si se fijó una) o el promedio diario del período.
@@ -97,8 +101,8 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       const v = dias.map((r) => Number(r[k])).filter((x) => x > 0);
       return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0;
     };
-    const trm: Trm = { usd_cop: Number(per.usd_cop) || prom("usd_cop"), usd_gtq: Number(per.usd_gtq) || prom("usd_gtq"), usd_crc: prom("usd_crc"), usd_hnl: prom("usd_hnl") };
-    const porUsd: Record<string, number> = { USD: 1, COP: trm.usd_cop, GTQ: trm.usd_gtq, CRC: trm.usd_crc, HNL: trm.usd_hnl };
+    const trm: Trm = { usd_cop: Number(per.usd_cop) || prom("usd_cop"), usd_gtq: Number(per.usd_gtq) || prom("usd_gtq"), usd_crc: prom("usd_crc"), usd_hnl: prom("usd_hnl"), usd_dop: prom("usd_dop") };
+    const porUsd: Record<string, number> = { USD: 1, COP: trm.usd_cop, GTQ: trm.usd_gtq, CRC: trm.usd_crc, HNL: trm.usd_hnl, DOP: trm.usd_dop };
     const convertir = (v: number, de: string, a: string) => (porUsd[de] && porUsd[a] ? (v / porUsd[de]) * porUsd[a] : NaN);
     const [vivos, pautaR] = await Promise.all([
       Promise.all(cuentas.map((c) => kpiUtilidad(c, per.desde, per.hasta, "ambas"))),
@@ -133,16 +137,16 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
     const gmf = Object.fromEntries(COLUMNAS.map((d) => [d, convertir(gmfCop, "COP", d)])) as Record<string, number>;
     const tot = Object.fromEntries(COLUMNAS.map((d) => [d, conValor.reduce((x, f) => x + convertir(f.valor!, f.info.divisa, d), 0) - (costosPautaCop ? convertir(costosPautaCop, "COP", d) : 0)])) as Record<string, number>;
     const factorProv = per.provision_pct / 100;
-    // Cuentas T por socio, en quetzales (los dividendos salen de la wallet de Guatemala).
+    // Cuentas T por socio, en la moneda principal.
     const divs = dividendos.filter((d) => d.periodo_id === per.id);
-    const aRepartirGtq = tot.GTQ * (1 - factorProv);
+    const aRepartir = tot[PRINCIPAL] * (1 - factorProv);
     const socios = per.reparto.map((s) => {
       const pagos = divs.filter((d) => d.socio === s.socio);
-      const retirado = pagos.reduce((x, d) => x + retiroGtq(d), 0);
-      const corresponde = aRepartirGtq * (Number(s.pct) / 100);
+      const retirado = pagos.reduce((x, d) => x + retiroCop(d), 0);
+      const corresponde = aRepartir * (Number(s.pct) / 100);
       return { ...s, pagos, retirado, corresponde, saldo: corresponde - retirado };
     });
-    return { per, trm, convertir, filas, tot, pautaCop, gmfCop, gmf, recargos, extras, factorProv, divs, aRepartirGtq, socios, pagado: divs.reduce((x, d) => x + retiroGtq(d), 0) };
+    return { per, trm, convertir, filas, tot, pautaCop, gmfCop, gmf, recargos, extras, factorProv, divs, aRepartir, socios, pagado: divs.reduce((x, d) => x + retiroCop(d), 0) };
   };
   const calculos = await Promise.all(periodos.map(calcular));
   const actual = calculos.find((x) => x.per.id === periodo.id)!;
@@ -159,7 +163,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   const acumTotal = acumulado("9999-12-31");
   const totalPagado = calculos.reduce((a, x) => a + x.pagado, 0);
 
-  const tasaTexto = (d: Dividendo) => `${SIMBOLO[d.moneda] ?? d.moneda} ${tasaDelDia(d.fecha, d.moneda).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const tasaTexto = (d: Dividendo) => `$ ${tasaDelDia(d.fecha, d.moneda).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const celda = (v: number, div: string, propia: boolean) => (
     <td key={div} className={`num whitespace-nowrap ${propia ? "font-semibold" : "text-muted"}`}>{propia ? "" : "≈ "}{plata(v, div)}</td>
   );
@@ -186,15 +190,15 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       >
         <TablaScroll>
           <thead>
-            <tr><th className="text-left">País</th><th className="text-right">Quetzales (GTQ)</th><th className="text-right">Dólares (USD)</th><th className="text-right">Pesos (COP)</th></tr>
+            <tr><th className="text-left">País</th>{COLUMNAS.map((d) => <th key={d} className="text-right">{NOMBRE_COLUMNA[d]}</th>)}</tr>
           </thead>
           <tbody>
             {filas.map((f) => (
               <tr key={f.c}>
                 <td className="whitespace-nowrap">
                   {f.info.bandera} {f.info.nombre}
-                  {f.valor !== null && !COLUMNAS.includes(f.info.divisa as (typeof COLUMNAS)[number]) && <span className="ml-1.5 text-xs font-semibold">({plata(f.valor, f.info.divisa)})</span>}
-                  {f.valor === null && <span className="ml-1.5 text-xs text-muted">sin ventas en el período</span>}
+                  {f.valor !== null && !COLUMNAS.includes(f.info.divisa as (typeof COLUMNAS)[number]) && <span className="sm:ml-1.5 max-sm:block text-xs font-semibold">({plata(f.valor, f.info.divisa)})</span>}
+                  {f.valor === null && <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">sin ventas en el período</span>}
                 </td>
                 {f.valor === null
                   ? COLUMNAS.map((d) => <td key={d} className="num text-muted">—</td>)
@@ -203,24 +207,24 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             ))}
             {actual.gmfCop > 0 && (
               <tr>
-                <td>
+                <td className="max-sm:whitespace-normal max-sm:min-w-32 max-sm:max-w-40">
                   <Link href={`/pagos-publicidad?p=${periodo.desde.slice(5, 7) === "07" ? "jul-ago" : periodo.desde.slice(0, 7)}`} className="underline-offset-2 hover:underline">4x1000 de la pauta</Link>
-                  <span className="ml-1.5 text-xs text-muted">0,4 % de {plata(actual.pautaCop, "COP")} COP; lo cubre la sociedad</span>
+                  <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">0,4 % de {plata(actual.pautaCop, "COP")} COP; lo cubre la sociedad</span>
                 </td>
                 {COLUMNAS.map((d) => celda(-actual.gmf[d], d, d === "COP"))}
               </tr>
             )}
             {actual.extras.map((x) => (
               <tr key={x.concepto}>
-                <td>
+                <td className="max-sm:whitespace-normal max-sm:min-w-32 max-sm:max-w-40">
                   <Link href={`/pagos-publicidad?p=${periodo.desde.slice(5, 7) === "07" ? "jul-ago" : periodo.desde.slice(0, 7)}`} className="underline-offset-2 hover:underline">{x.concepto}</Link>
-                  <span className="ml-1.5 text-xs text-muted">{x.tarjetas.map((t) => `····${t}`).join(" y ")}, {x.cobros} {x.cobros === 1 ? "cobro" : "cobros"}{x.nota ? `; ${x.nota}` : ""}</span>
+                  <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">{x.tarjetas.map((t) => `····${t}`).join(" y ")}, {x.cobros} {x.cobros === 1 ? "cobro" : "cobros"}{x.nota ? `; ${x.nota}` : ""}</span>
                 </td>
                 {COLUMNAS.map((d) => celda(-actual.convertir(x.cop, "COP", d), d, d === "COP"))}
               </tr>
             ))}
             <tr className="font-semibold border-t border-line">
-              <td>Utilidad total (100 %)</td>
+              <td className="max-sm:whitespace-normal max-sm:max-w-40">Utilidad total (100 %)</td>
               {COLUMNAS.map((d) => <td key={d} className="num whitespace-nowrap">≈ {plata(tot[d], d)}</td>)}
             </tr>
             {periodo.provision_pct > 0 && <tr className="text-muted">
@@ -265,20 +269,20 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
               </div>
               <div className="p-2">
                 <div className="text-center text-xs font-semibold text-muted mb-2">HABER · le corresponde</div>
-                <div className="flex flex-wrap justify-between gap-x-2 text-xs py-0.5"><span className="text-muted">Utilidad {periodo.nombre.toLowerCase()}</span><span className="num whitespace-nowrap ml-auto">{plata(s.corresponde, "GTQ")}</span></div>
+                <div className="flex flex-wrap justify-between gap-x-2 text-xs py-0.5"><span className="text-muted">Utilidad {periodo.nombre.toLowerCase()}</span><span className="num whitespace-nowrap ml-auto">{plata(s.corresponde, PRINCIPAL)}</span></div>
               </div>
             </div>
-            <div className="flex justify-between border-t border-line pt-2 mt-1 text-sm font-semibold">
-              <span>{s.saldo > 0.5 ? "Saldo por retirar" : s.saldo < -0.5 ? "Retirado de más" : "Saldo"}</span>
-              <span className={s.saldo < -0.5 ? "text-red" : ""}>{plata(Math.abs(s.saldo) < 0.5 ? 0 : s.saldo, "GTQ")}</span>
+            <div className="flex justify-between gap-3 border-t border-line pt-2 mt-1 text-sm font-semibold">
+              <span>{s.saldo > 0.5 ? "Saldo por retirar" : s.saldo < -0.5 ? (s.corresponde < 0 ? (s.retirado ? "Retiros + su parte de la pérdida" : "Su parte de la pérdida") : "Retirado de más") : "Saldo"}</span>
+              <span className={`whitespace-nowrap ${s.saldo < -0.5 ? "text-red" : ""}`}>{plata(Math.abs(s.saldo) < 0.5 ? 0 : s.saldo, PRINCIPAL)}</span>
             </div>
             {s.nota && <p className="text-xs text-muted mt-1">{s.nota}</p>}
             {/* Paso a paso (pedido del dueño, 27-dic-2026): de dónde sale el saldo cuando hay retiros en varias monedas. */}
             <div className="mt-3 rounded-lg border border-line bg-tinte/[0.03] px-3 py-2 text-xs">
               <div className="font-semibold mb-1">Cómo se llega a este saldo</div>
               <div className="flex justify-between gap-3 py-1">
-                <span className="text-muted min-w-0">Le corresponde: {s.pct} % de {plata(actual.aRepartirGtq, "GTQ")}</span>
-                <span className="num whitespace-nowrap">{plata(s.corresponde, "GTQ")}</span>
+                <span className="text-muted min-w-0">Le corresponde: {s.pct} % de {plata(actual.aRepartir, PRINCIPAL)}</span>
+                <span className="num whitespace-nowrap">{plata(s.corresponde, PRINCIPAL)}</span>
               </div>
               {[...new Set(s.pagos.map((d) => d.moneda))].map((m) => {
                 const xs = s.pagos.filter((d) => d.moneda === m);
@@ -286,25 +290,25 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   <div key={m} className="flex justify-between gap-3 py-1 border-t border-dashed border-line">
                     <span className="text-muted min-w-0">
                       Retiró en {NOMBRE_MONEDA[m] ?? m}: {xs.length} {xs.length === 1 ? "pago" : "pagos"}
-                      {m !== "GTQ" && xs.map((d) => (
-                        <span key={d.id} className="block mt-0.5">{fecha(d.fecha)}: <span className="num text-[var(--text)]">{plata(d.monto, m)} ÷ {tasaTexto(d)} = {plata(retiroGtq(d), "GTQ")}</span></span>
+                      {m !== PRINCIPAL && xs.map((d) => (
+                        <span key={d.id} className="block mt-0.5">{fecha(d.fecha)}: <span className="num text-[var(--text)]">{plata(d.monto, m)} × {tasaTexto(d)} = {plata(retiroCop(d), PRINCIPAL)}</span></span>
                       ))}
                     </span>
-                    <span className="num whitespace-nowrap">− {plata(xs.reduce((a, d) => a + retiroGtq(d), 0), "GTQ")}</span>
+                    <span className="num whitespace-nowrap">− {plata(xs.reduce((a, d) => a + retiroCop(d), 0), PRINCIPAL)}</span>
                   </div>
                 );
               })}
-              {s.pagos.some((d) => d.moneda !== "GTQ") && <div className="pb-1 text-muted">Tasa del día de cada retiro: cuántos pesos o dólares valía Q 1.</div>}
+              {s.pagos.some((d) => d.moneda !== PRINCIPAL) && <div className="pb-1 text-muted">Tasa del día de cada retiro: cuántos pesos valía Q 1 o US$ 1.</div>}
               {!s.pagos.length && <div className="py-1 border-t border-dashed border-line text-muted">No ha retirado nada de este período.</div>}
               <div className="flex justify-between gap-3 py-1 border-t border-line font-semibold">
-                <span>{s.saldo < -0.5 ? "Retiró de más" : "Le queda"}</span>
-                <span className="text-right"><span className="num whitespace-nowrap">{plata(Math.abs(s.saldo), "GTQ")}</span><span className="block num font-normal text-muted whitespace-nowrap">≈ {plata(Math.abs(actual.convertir(s.saldo, "GTQ", "COP")), "COP")}</span></span>
+                <span>{s.saldo < -0.5 ? (s.corresponde < 0 ? "Queda en contra" : "Retiró de más") : "Le queda"}</span>
+                <span className="text-right"><span className="num whitespace-nowrap">{plata(Math.abs(s.saldo), PRINCIPAL)}</span><span className="block num font-normal text-muted">≈ {plata(Math.abs(s.saldo) / tasaDelDia(hoy, "GTQ"), "GTQ")} a la tasa de hoy</span></span>
               </div>
             </div>
             {acumPeriodo[s.socio] && periodos[0].id !== periodo.id && (
-              <div className="flex justify-between border-t border-line pt-2 mt-2 text-xs">
+              <div className="flex justify-between gap-3 border-t border-line pt-2 mt-2 text-xs">
                 <span className="text-muted">Saldo acumulado desde {periodos[0].nombre.toLowerCase()} hasta este período</span>
-                <span className={`num whitespace-nowrap font-semibold ${acumPeriodo[s.socio].saldo < -0.5 ? "text-red" : ""}`}>{plata(acumPeriodo[s.socio].saldo, "GTQ")}</span>
+                <span className={`num whitespace-nowrap font-semibold ${acumPeriodo[s.socio].saldo < -0.5 ? "text-red" : ""}`}>{plata(acumPeriodo[s.socio].saldo, PRINCIPAL)}</span>
               </div>
             )}
           </section>
@@ -312,27 +316,27 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       </div>
 
       {/* Dividendos del período */}
-      <Panel titulo={`Dividendos pagados · ${periodo.nombre}`} detalle="Cada pago en su moneda y cuánto valía en quetzales con la tasa del día en que salió. La columna Plataforma dice de qué wallet salió." className="mb-3">
+      <Panel titulo={`Dividendos pagados · ${periodo.nombre}`} detalle="Cada pago en su moneda y cuánto valía en pesos con la tasa del día en que salió. La columna Plataforma dice de qué wallet salió." className="mb-3">
         {divPeriodo.length ? (
           <TablaScroll>
-            <thead><tr><th className="text-left">Fecha</th><th className="text-left">Concepto</th><th className="text-left">Socio</th><th className="text-left">Plataforma</th><th className="text-right">Monto</th><th className="text-right">En quetzales</th></tr></thead>
+            <thead><tr><th className="text-left">Fecha</th><th className="text-left">Concepto</th><th className="text-left">Socio</th><th className="text-left">Plataforma</th><th className="text-right">Monto</th><th className="text-right">En pesos</th></tr></thead>
             <tbody>
               {divPeriodo.map((d) => (
                 <tr key={d.id}>
                   <td className="whitespace-nowrap">{fecha(d.fecha)}</td><td>{d.concepto}</td><td className="whitespace-nowrap">{d.socio}</td>
                   <td>{d.plataforma && <span className="rounded bg-tinte/10 px-1.5 py-0.5 text-[11px] font-semibold">{d.plataforma}</span>}</td>
                   <td className="num whitespace-nowrap">{plata(d.monto, d.moneda)}</td>
-                  <td className="num whitespace-nowrap">{plata(retiroGtq(d), "GTQ")}{d.moneda !== "GTQ" && <span className="block text-[11px] text-muted">a {tasaTexto(d)} por Q 1</span>}</td>
+                  <td className="num whitespace-nowrap">{plata(retiroCop(d), PRINCIPAL)}{d.moneda !== PRINCIPAL && <span className="block text-[11px] text-muted">a {tasaTexto(d)} por {SIMBOLO[d.moneda] ?? d.moneda} 1</span>}</td>
                 </tr>
               ))}
-              <tr className="font-semibold border-t border-line"><td colSpan={5}>Total pagado</td><td className="num whitespace-nowrap">{divPeriodo.some((d) => d.moneda !== "GTQ") ? "≈ " : ""}{plata(actual.pagado, "GTQ")}</td></tr>
+              <tr className="font-semibold border-t border-line"><td colSpan={5}>Total pagado</td><td className="num whitespace-nowrap">{divPeriodo.some((d) => d.moneda !== PRINCIPAL) ? "≈ " : ""}{plata(actual.pagado, PRINCIPAL)}</td></tr>
             </tbody>
           </TablaScroll>
         ) : <Vacio>Todavía no hay dividendos pagados de este período.</Vacio>}
       </Panel>
 
       {/* Todos los períodos: lo acumulado */}
-      <Panel titulo="Todos los períodos · acumulado" detalle="En quetzales. Por período: lo que se reparte, lo que le corresponde a cada socio y lo que ha retirado. El saldo se va acumulando de un período a otro. Toca un período para ver su detalle.">
+      <Panel titulo="Todos los períodos · acumulado" detalle="En pesos colombianos. Por período: lo que se reparte, lo que le corresponde a cada socio y lo que ha retirado. El saldo se va acumulando de un período a otro. Toca un período para ver su detalle.">
         <TablaScroll>
           <thead>
             <tr>
@@ -344,25 +348,25 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             {calculos.map((x) => (
               <tr key={x.per.id} className={x.per.id === periodo.id ? "bg-tinte/5" : ""}>
                 <td className="whitespace-nowrap"><Link href={`?p=${x.per.id}`} scroll={false} className="underline-offset-2 hover:underline">{x.per.cerrado ? "🔒 " : ""}{x.per.nombre}</Link></td>
-                <td className="num whitespace-nowrap">{plata(x.aRepartirGtq, "GTQ")}</td>
+                <td className="num whitespace-nowrap">{plata(x.aRepartir, PRINCIPAL)}</td>
                 {nombresSocios.map((n) => {
                   const so = x.socios.find((s) => s.socio === n);
-                  return <td key={n} className="num whitespace-nowrap">{so ? <>{plata(so.corresponde, "GTQ")} <span className="text-muted">/ {so.retirado ? plata(so.retirado, "GTQ") : "—"}</span></> : "—"}</td>;
+                  return <td key={n} className="num whitespace-nowrap">{so ? <>{plata(so.corresponde, PRINCIPAL)} <span className="text-muted">/ {so.retirado ? plata(so.retirado, PRINCIPAL) : "—"}</span></> : "—"}</td>;
                 })}
               </tr>
             ))}
             <tr className="font-semibold border-t border-line">
               <td>Total</td>
-              <td className="num whitespace-nowrap">{plata(calculos.reduce((a, x) => a + x.aRepartirGtq, 0), "GTQ")}</td>
-              {nombresSocios.map((n) => <td key={n} className="num whitespace-nowrap">{plata(acumTotal[n].corresponde, "GTQ")} <span className="text-muted">/ {plata(acumTotal[n].retirado, "GTQ")}</span></td>)}
+              <td className="num whitespace-nowrap">{plata(calculos.reduce((a, x) => a + x.aRepartir, 0), PRINCIPAL)}</td>
+              {nombresSocios.map((n) => <td key={n} className="num whitespace-nowrap">{plata(acumTotal[n].corresponde, PRINCIPAL)} <span className="text-muted">/ {plata(acumTotal[n].retirado, PRINCIPAL)}</span></td>)}
             </tr>
             <tr className="font-semibold">
               <td colSpan={2}>Saldo acumulado por retirar</td>
-              {nombresSocios.map((n) => <td key={n} className={`num whitespace-nowrap ${acumTotal[n].saldo < -0.5 ? "text-red" : "text-green"}`}>{plata(acumTotal[n].saldo, "GTQ")}</td>)}
+              {nombresSocios.map((n) => <td key={n} className={`num whitespace-nowrap ${acumTotal[n].saldo < -0.5 ? "text-red" : "text-green"}`}>{plata(acumTotal[n].saldo, PRINCIPAL)}</td>)}
             </tr>
           </tbody>
         </TablaScroll>
-        <p className="text-xs text-muted mt-3">Total dividendos pagados: {plata(totalPagado, "GTQ")}. Los períodos abiertos son un estimado en vivo: cambian cuando entran guías, movimientos y gastos.</p>
+        <p className="text-xs text-muted mt-3">Total dividendos pagados: {plata(totalPagado, PRINCIPAL)}. Los períodos abiertos son un estimado en vivo: cambian cuando entran guías, movimientos y gastos.</p>
       </Panel>
     </>
   );

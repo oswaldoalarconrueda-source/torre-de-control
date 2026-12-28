@@ -10,7 +10,9 @@ export default async function PeticionesPage({ searchParams }: PageProps<"/petic
   const u = await getUsuario();
   if (!u) redirect("/login");
   const sp = await searchParams;
-  const { data, error } = await (await createClient()).rpc("peticiones_lista");
+  const abierta = typeof sp.p === "string" && Number(sp.p) > 0 ? Number(sp.p) : null;
+  // Al dueño le llegan solo las de la sociedad que está mirando (28-dic-2026), más la que abre desde un aviso.
+  const { data, error } = await (await createClient()).rpc("peticiones_lista", { p_abierta: abierta });
   const esOwner = u.rol === "owner";
   return (
     <>
@@ -18,12 +20,12 @@ export default async function PeticionesPage({ searchParams }: PageProps<"/petic
         <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">📮 Peticiones</h1>
         <p className="text-sm text-muted mt-1.5">
           {esOwner
-            ? "Lo que te pide el equipo de todas las sociedades. Cámbiales el estado y respóndeles aquí: les llega la respuesta a su Centro de Control."
+            ? "Lo que te pide el equipo de la sociedad que estás mirando. Cámbiales el estado y respóndeles aquí: les llega la respuesta a su Centro de Control."
             : "¿Necesitas una herramienta, una pantalla, un cambio o tienes un problema? Déjalo aquí y le llega al dueño. Aquí mismo ves su respuesta, sin WhatsApp."}
         </p>
       </div>
       {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
-      <Peticiones lista={(data ?? []) as Peticion[]} esOwner={esOwner} abierta={typeof sp.p === "string" ? Number(sp.p) : null} />
+      <Peticiones lista={(data ?? []) as Peticion[]} esOwner={esOwner} abierta={abierta} />
     </>
   );
 }

@@ -188,7 +188,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     // La pantalla de Peticiones avisa cuando se abre o se responde una, para apagar el número al instante.
     window.addEventListener("peticiones-cambio", contar);
     return () => { vivo = false; clearInterval(t); window.removeEventListener("peticiones-cambio", contar); };
-  }, [path, demo, acceso.activo]);
+  }, [path, demo, acceso.activo, vista]);
   const numero = (href: string) => (href === "/oficina" ? porGestionar.effi : href === "/oficina-others" ? porGestionar.others
     : href === "/campanas-sin-identificar" ? campanasSin : 0);
   const Contador = ({ n, activo = false, titulo = "Pendientes por gestionar" }: { n: number; activo?: boolean; titulo?: string }) => n > 0

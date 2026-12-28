@@ -76,7 +76,9 @@ export const minutosDesde = (iso: string | null | undefined, ahora = Date.now())
 
 // Regla del dueño (28-oct, ajustada 31-oct): en Joalix la segunda plataforma se muestra como "Others", nunca con su nombre real.
 // En A un clic cada plataforma va con su nombre (Effi, Dropi, Smart; 22-nov-2026). Con el filtro «Smart» lo que no es Effi es Smart.
+// Honduras y El Salvador solo venden por Drop: todo lleva ese nombre (28-dic-2026).
 export const nombrePlataforma = (p: string, cuenta?: string, sel?: string) => {
+  if (cuenta && infoCuenta(cuenta).soloDrop) return p === "Effi" ? p : "Drop";
   if (p === "Ambas") return "Todo";              // 24-nov-2026: el dueño pidió «Todo · Effi · Others» en todo el Centro de Control
   if (p !== "Dropi") return p;
   if (sel === "smart") return "Smart";

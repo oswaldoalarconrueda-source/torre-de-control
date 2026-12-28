@@ -59,6 +59,7 @@ La lista completa de eventos (unos 190, de todos los módulos) aparece en el sel
 | TIENDA_GT (NATURALFITT GT, ID 56172) | ✅ **103/103**: todos los eventos que Effi deja crear en esa empresa (los 13 de siempre + 90 creados el 2026-10-28, pedido del dueño "aunque hoy no se usen") |
 | TIENDA_CR (NATURALFITT CR, ID 59798) | ✅ **103/103**: todos los eventos que Effi deja crear (13 que ya estaban + 90 del 2026-10-28) |
 | AUNCLIC_GT (A UN CLIC GT, ID 54019) | ✅ **151/151**: todos los eventos que Effi deja crear, creados el 2026-10-28 con la sesión de la empresa (usuario de A un clic), nombre "Torre Control - <evento>", plataforma "Otra", `?cuenta=AUNCLIC_GT` |
+| AUNCLIC_RD (A UN CLIC RD, ID 60948) | ✅ **13**: solo los que usa la Torre (pedido del dueño), creados el 2026-12-28 con la sesión de la empresa; "Torre Control - <evento>", plataforma "Otra", `?cuenta=AUNCLIC_RD` |
 | VALKA_GT (VALKA GT, ID 56130, sociedad Valka) | ✅ **103/103**: todos los eventos que Effi deja crear (13 del 2026-10-25 + 90 del 2026-10-31 con el usuario de Valka; nombre "Torre Control - <evento>") |
 | DISTRI_GT (DISTRIGUATEMALA, ID 25084, sociedad Distrilatam) | ✅ **151/151**: todos los eventos que Effi deja crear (37 del 2026-10-26 de proveeduría, inventario y compras + 114 del 2026-10-31; "Torre Control - <evento>") |
 | DISTRI_CR (DISTRICOSTARICA, ID 40014, sociedad Distrilatam) | ✅ **151/151**: todos los eventos que Effi deja crear (37 del 2026-10-26 de proveeduría, inventario y compras + 114 del 2026-10-31; "Torre Control - <evento>") |

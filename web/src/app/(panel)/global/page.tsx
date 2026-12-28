@@ -30,7 +30,8 @@ export default async function GlobalPage({ searchParams }: PageProps<"/global">)
   // 🎬 Demostración: las dos plataformas sumadas (como «Ambas»), sin selector y sin nombrar la otra plataforma
   // (components/borroso-productos.tsx quita esas menciones de la pantalla).
   const demo = await enDemo();
-  const plataforma = hayDropi ? (demo ? "ambas" : leerPlataforma(sp)) : "effi";
+  const soloDrop = elegidas.length > 0 && elegidas.every((c) => infoCuenta(c).soloDrop);
+  const plataforma = hayDropi ? (demo || soloDrop ? "ambas" : leerPlataforma(sp)) : "effi";
   const [{ data: act, error }, { data: ant }, { data: meses }, { data: tiendas }] = await Promise.all([
     supabase.rpc("kpi_global", { p_cuentas: f.cuentas, p_desde: f.desde, p_hasta: hasta, p_plataforma: plataforma }),
     supabase.rpc("kpi_global", { p_cuentas: f.cuentas, p_desde: antDesde, p_hasta: antHasta, p_plataforma: plataforma }),
@@ -48,7 +49,7 @@ export default async function GlobalPage({ searchParams }: PageProps<"/global">)
         f={f}
         varios
       />
-      {hayDropi && !demo && <div className="mb-3 flex justify-end"><SelectorPlataforma sp={sp} actual={plataforma} aUnClic={aUnClic} conSmart={haySmart} /></div>}
+      {hayDropi && !demo && <div className="mb-3 flex justify-end"><SelectorPlataforma sp={sp} actual={plataforma} aUnClic={aUnClic} conSmart={haySmart} soloDrop={soloDrop} conDrop={elegidas.some((c) => infoCuenta(c).soloDrop)} /></div>}
       {error && <p className="text-sm text-red mb-4">{mensajeError(error.message)}</p>}
       {act && (
         <GlobalVista

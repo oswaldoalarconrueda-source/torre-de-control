@@ -7,6 +7,7 @@ export type InfoCuenta = {
   pais: string; nombre: string; bandera: string; divisa: string; decimales: number; verde: number; naranja: number;
   zona: string; indicativo: string;
   sociedad?: string; // cuando el nombre es solo el país y otra sociedad tiene tienda en el mismo país (A un clic)
+  soloDrop?: boolean; // vende solo por Drop: el filtro de plataforma muestra únicamente «Drop» (ni Effi ni Dropi)
 };
 
 export const CUENTAS: Record<string, InfoCuenta> = {
@@ -16,16 +17,22 @@ export const CUENTAS: Record<string, InfoCuenta> = {
   TIENDA_CR: { pais: "CR", nombre: "Costa Rica", bandera: "🇨🇷", divisa: "CRC", decimales: 0, verde: 0.35, naranja: 0.4, zona: "America/Costa_Rica", indicativo: "506" },
   // Valka: sociedad aparte, con su propia cuenta de Effi en Guatemala.
   VALKA_GT: { pais: "GT", nombre: "Valka", bandera: "🇬🇹", divisa: "GTQ", decimales: 0, verde: 0.2, naranja: 0.25, zona: "America/Guatemala", indicativo: "502" },
-  // A un clic: Guatemala con Effi; Honduras (lempiras) y El Salvador (dólares) con Drop + icomfly por archivo. En las banderas
+  // A un clic: Guatemala con Effi; Honduras (lempiras) y El Salvador (dólares) con Drop + icomfly por archivo;
+  // República Dominicana con Effi (28-dic-2026). En las banderas
   // sale solo el país, como en Joalix; "sociedad" las distingue donde se mezclan (p. ej. al cargar archivos).
   AUNCLIC_GT: { pais: "GT", nombre: "Guatemala", sociedad: "A un clic", bandera: "🇬🇹", divisa: "GTQ", decimales: 0, verde: 0.2, naranja: 0.25, zona: "America/Guatemala", indicativo: "502" },
-  AUNCLIC_HN: { pais: "HN", nombre: "Honduras", sociedad: "A un clic", bandera: "🇭🇳", divisa: "HNL", decimales: 0, verde: 0.22, naranja: 0.3, zona: "America/Tegucigalpa", indicativo: "504" },
-  AUNCLIC_SV: { pais: "SV", nombre: "El Salvador", sociedad: "A un clic", bandera: "🇸🇻", divisa: "USD", decimales: 2, verde: 0.22, naranja: 0.3, zona: "America/El_Salvador", indicativo: "503" },
+  AUNCLIC_HN: { pais: "HN", nombre: "Honduras", sociedad: "A un clic", soloDrop: true, bandera: "🇭🇳", divisa: "HNL", decimales: 0, verde: 0.22, naranja: 0.3, zona: "America/Tegucigalpa", indicativo: "504" },
+  AUNCLIC_SV: { pais: "SV", nombre: "El Salvador", sociedad: "A un clic", soloDrop: true, bandera: "🇸🇻", divisa: "USD", decimales: 2, verde: 0.22, naranja: 0.3, zona: "America/El_Salvador", indicativo: "503" },
+  AUNCLIC_RD: { pais: "DO", nombre: "República Dominicana", sociedad: "A un clic", bandera: "🇩🇴", divisa: "DOP", decimales: 0, verde: 0.25, naranja: 0.35, zona: "America/Santo_Domingo", indicativo: "1" },
   // Distrilatam (proveeduría): tres empresas de Effi, cada una por separado aunque dos sean de Guatemala.
   DISTRI_GT: { pais: "GT", nombre: "DistriGuatemala", bandera: "🇬🇹", divisa: "GTQ", decimales: 2, verde: 0.2, naranja: 0.25, zona: "America/Guatemala", indicativo: "502" },
   DISTRI_LAB: { pais: "GT", nombre: "DistriLab", bandera: "🇬🇹", divisa: "GTQ", decimales: 2, verde: 0.2, naranja: 0.25, zona: "America/Guatemala", indicativo: "502" },
   DISTRI_CR: { pais: "CR", nombre: "DistriCostaRica", bandera: "🇨🇷", divisa: "CRC", decimales: 0, verde: 0.35, naranja: 0.4, zona: "America/Costa_Rica", indicativo: "506" },
 };
+// Primer día de publicidad y productos de cada sociedad: A un clic empezó el 1-ago-2026; las demás, el 1-jul-2026. Con
+// varias cuentas manda la más antigua.
+export const inicioSociedad = (cuentas: string[]) =>
+  (cuentas.length > 0 && cuentas.every((c) => CUENTAS[c]?.sociedad === "A un clic") ? "2026-08-01" : "2026-07-01");
 export const ORDEN_CUENTAS = Object.keys(CUENTAS);
 export const ordenCuenta = (slug: string) => (ORDEN_CUENTAS.includes(slug) ? ORDEN_CUENTAS.indexOf(slug) : 99);
 
@@ -70,7 +77,7 @@ export const COLOR_SEMAFORO: Record<Semaforo, string> = {
 
 // Nombre del país por código (para avisos como "pauta entregada en Colombia").
 const PAISES_NOMBRE: Record<string, string> = {
-  CO: "Colombia", EC: "Ecuador", GT: "Guatemala", CR: "Costa Rica", HN: "Honduras", SV: "El Salvador", MX: "México",
+  CO: "Colombia", EC: "Ecuador", GT: "Guatemala", CR: "Costa Rica", HN: "Honduras", SV: "El Salvador", DO: "República Dominicana", MX: "México",
   PA: "Panamá", PE: "Perú", US: "Estados Unidos", NI: "Nicaragua", VE: "Venezuela", CL: "Chile",
 };
 export const nombrePais = (codigo: string) => PAISES_NOMBRE[codigo] ?? codigo;

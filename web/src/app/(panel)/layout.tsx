@@ -9,6 +9,7 @@ import { AlertaHuella } from "@/components/alerta-huella";
 import { AvisoCancelados } from "@/components/aviso-cancelados";
 import { AvisoGuiasProveedor } from "@/components/guias-proveedor";
 import { AvisoPeticiones } from "@/components/aviso-peticiones";
+import { AvisoRetiros } from "@/components/aviso-retiros";
 import { AnularEffi } from "@/components/anular-effi";
 import { tieneModulo } from "@/lib/modulos";
 import { infoCuenta, nombreAgente } from "@/lib/paises";
@@ -70,6 +71,8 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
       {!demo && tieneModulo(usuario, "dinero") && <AvisoGuiasProveedor />}
       {/* 📮 Bienvenida a Peticiones: una sola vez para cada persona del equipo (5-dic-2026). */}
       {!demo && <Suspense><AvisoPeticiones esOwner={esOwner} /></Suspense>}
+      {/* 👤 Retiros de Effi que entran solos: persona nueva en la nómina o adelanto sin socio (28-dic-2026). */}
+      {!demo && esOwner && <AvisoRetiros sociedad={(yo?.sociedad_vista as string | null) ?? null} />}
       {/* 🗑 Anular órdenes y remisiones en Effi desde cualquier pantalla (dueño, socios y el módulo «Anular en Effi»). */}
       {!demo && tieneModulo(usuario, "anular") && <AnularEffi />}
       <main className="relative flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pb-24 lg:pb-16 max-w-[1400px]">

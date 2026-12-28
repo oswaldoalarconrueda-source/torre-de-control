@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient, exigirModulo, getUsuario } from "@/lib/supabase/server";
 import { esSocio } from "@/lib/modulos";
 import { leerFiltros } from "@/lib/filtros";
-import { infoCuenta } from "@/lib/paises";
+import { infoCuenta, inicioSociedad } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { HomologarCampanas, type CampanaHomologar } from "@/components/homologar-campanas";
 import type { ProductoHistorico } from "@/components/asignar-producto";
@@ -33,7 +33,7 @@ export default async function HomologarPage({ searchParams }: PageProps<"/produc
         titulo="📦 Homologar campañas"
         subtitulo={`${pais.bandera} ${pais.nombre} · a qué producto pertenece cada campaña de Meta con gasto en el periodo. Gasto en COP, como cobra Meta.`}
         f={f}
-        inicio="2026-07-01"
+        inicio={inicioSociedad([cuenta])}
       />
       <p className="mb-3 text-sm"><Link href={`/productos?c=${cuenta}&d=${f.desde}&h=${f.hasta}`} className="text-blue-2 hover:underline">← Volver a Productos</Link></p>
       {error || !d ? (

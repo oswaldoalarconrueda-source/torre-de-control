@@ -13,7 +13,7 @@ import { leerPeriodo, mesCorto, MESES, sigMes, urlPeriodo } from "@/lib/periodo"
 // app_wallet_retiros, con el titular de la cuenta que lo recibió según Effi) y marca lo que no cuadra. Solo dueño y socios.
 const INICIO = "2026-07";
 const BANDERA_WALLET: Record<string, string> = { DROPI_CO: "🇨🇴", DROPI_GT: "🇬🇹" };
-const SIMB: Record<string, string> = { USD: "US$", USDT: "USDT", GTQ: "Q", COP: "$", CRC: "₡", HNL: "L" };
+const SIMB: Record<string, string> = { USD: "US$", USDT: "USDT", GTQ: "Q", COP: "$", CRC: "₡", HNL: "L", DOP: "RD$" };
 const enMoneda = (v: number, mo: string) => `${SIMB[mo] ?? mo} ${v.toLocaleString("es-CO", { maximumFractionDigits: mo === "USD" || mo === "USDT" ? 2 : 0 })}`;
 const fechaCorta = (iso: string) => `${Number(iso.slice(8, 10))}-${MESES[Number(iso.slice(5, 7)) - 1].slice(0, 3).toLowerCase()}`;
 const sinTilde = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
