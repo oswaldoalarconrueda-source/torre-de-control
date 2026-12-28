@@ -3,6 +3,7 @@ import { leerFiltros, rpcArgs } from "@/lib/filtros";
 import { dias, dinero, entero, fechaHora, pct } from "@/lib/formato";
 import { infoCuenta, semaforoDevolucion, semaforoEfectividad } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
+import { ExcelEstancadas, type Estancada } from "@/components/excel-estancadas";
 import { Chip, Panel, TablaScroll, Vacio } from "@/components/ui";
 
 type Transp = {
@@ -11,7 +12,6 @@ type Transp = {
   recaudo_entregado: number | null; dias_entrega: number | null; dias_pago: number | null; sin_liquidar: number;
 };
 type Ciudad = { cuenta: string; provincia: string | null; ciudad: string | null; guias: number; entregadas: number; devoluciones: number; pendientes: number; efectividad: number | null };
-type Estancada = { cuenta: string; guia: string | null; estado: string | null; transportadora: string | null; destino: string; ultimo_cambio: string; dias: number; valor_recaudo: number | null };
 
 export default async function GuiasPage({ searchParams }: PageProps<"/guias">) {
   await exigirModulo("guias");
@@ -99,7 +99,8 @@ export default async function GuiasPage({ searchParams }: PageProps<"/guias">) {
       </Panel>
 
       {/* Guías estancadas al final de la pantalla, a lo ancho (pedido del dueño, 12-nov-2026). */}
-      <Panel className="mt-3" titulo="Guías estancadas" detalle={`Abiertas (tránsito, oficina o novedad) sin cambio de estado hace más de 5 días · ${entero(estancadas.length)} guías`}>
+      <Panel className="mt-3" titulo="Guías estancadas" detalle={`Abiertas (tránsito, oficina o novedad) sin cambio de estado hace más de 5 días · ${entero(estancadas.length)} guías`}
+        accion={estancadas.length ? <ExcelEstancadas guias={estancadas} /> : undefined}>
         {estancadas.length ? (
           <div className="max-h-[34rem] overflow-y-auto">
             <TablaScroll>
