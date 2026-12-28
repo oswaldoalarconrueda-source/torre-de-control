@@ -20,15 +20,18 @@ export async function Encabezado({ titulo, subtitulo, f, conFechas = true, vario
     .sort((a, b) => ordenCuenta(a) - ordenCuenta(b));
   // El calendario arranca el primer día con ventas (guías de Effi u órdenes de Others) de los países que se ven,
   // p. ej. Joalix AA Group el 27-jul-2026: antes no hay nada que filtrar. Una pantalla puede fijar su propio inicio.
-  if (!inicio && conFechas && cuentas.length) {
+  // Las dos revisiones (primer día y países con guías) van al mismo tiempo, no una detrás de la otra.
+  const buscarInicio = async () => {
+    if (inicio || !conFechas || !cuentas.length) return inicio;
     const primeras = await Promise.all(cuentas.flatMap((c) => [
       supabase.from("effi_guias").select("f:fecha_trans").eq("cuenta", c).order("fecha_trans").limit(1).maybeSingle(),
       supabase.from("dropi_ordenes").select("f:fecha").eq("cuenta", c).order("fecha").limit(1).maybeSingle(),
     ]));
     const fechas = primeras.map((r) => (r.data?.f as string | undefined)?.slice(0, 10)).filter((x): x is string => !!x).sort();
-    if (fechas[0]) inicio = fechas[0];
-  }
-  if (soloConGuias && conFechas && cuentas.length > 1) {
+    return fechas[0] ?? inicio;
+  };
+  const buscarVisibles = async () => {
+    if (!soloConGuias || !conFechas || cuentas.length <= 1) return cuentas;
     const hasta = `${f.hasta}T23:59:59`;
     const conGuias = await Promise.all(cuentas.map(async (c) => {
       const [e, d] = await Promise.all([
@@ -39,8 +42,11 @@ export async function Encabezado({ titulo, subtitulo, f, conFechas = true, vario
     }));
     const visibles = cuentas.filter((_, i) => conGuias[i]);
     // Si en esas fechas ningún país tiene guías, se dejan todos para no quedar sin selector.
-    if (visibles.length) cuentas = visibles;
-  }
+    return visibles.length ? visibles : cuentas;
+  };
+  const [primerDia, visibles] = await Promise.all([buscarInicio(), buscarVisibles()]);
+  inicio = primerDia;
+  cuentas = visibles;
   const hoy = hoyBogota();
   return (
     <div className="pt-8 mb-6 space-y-4">

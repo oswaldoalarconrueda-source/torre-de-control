@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Bell,
   Banknote, BookOpen, Inbox, Bot, ChartNoAxesColumn, ChevronDown, ChevronLeft, ChevronRight, Coins, CreditCard, Factory, Globe, Hourglass, Mail, Megaphone,
@@ -12,6 +12,7 @@ import { Bell,
 } from "lucide-react";
 import { MENU_EN_VIVO, MENU_JOALIX, MENU_PRONTO, type ItemMenu } from "@/lib/menu";
 import { esSocio, tieneModulo, type Acceso } from "@/lib/modulos";
+import { ordenCuenta } from "@/lib/paises";
 import { DEMO_RUTAS, DEMO_TITULOS } from "@/lib/demo";
 import { Logo } from "./ui";
 import { Salir } from "./salir";
@@ -57,18 +58,48 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     try { localStorage.setItem(MENU_OCULTO, v ? "1" : "0"); } catch { /* sin almacenamiento */ }
   };
   const [cambiando, start] = useTransition();
+  const [nuevaVista, setNuevaVista] = useState<string | null>(null); // la que se escogió, mientras llega la pantalla
+  const enCambio = useRef(false);
   // Dueño: qué sociedad mira. Se guarda en su usuario y la base filtra todo por esa sociedad; el país elegido se suelta
-  // porque puede ser de otra sociedad.
+  // porque puede ser de otra sociedad. Desde el 28-dic-2026 la pantalla se pide UNA sola vez y ya con el primer país de la
+  // sociedad nueva y las fechas del filtro común (antes se pedía hasta tres veces y podía quedar en un país ajeno).
   async function verSociedad(s: string) {
     // 🎬 "Demo" entra al modo demostración; desde la demostración, escoger una sociedad sale de ella y la deja puesta.
     if (s === "__demo") { window.location.href = "/demo"; return; }
     if (demo) { window.location.href = `/demo/salir?ver=${encodeURIComponent(s)}`; return; }
-    const { error } = await createClient().rpc("app_ver_sociedad", { p_sociedad: s || null });
-    if (error) return;
+    if (enCambio.current) return;
+    enCambio.current = true;
+    setNuevaVista(s);
+    setAbierto(false); // en el celular el menú se guarda, para ver que ya está cambiando
+    const supabase = createClient();
+    const { error } = await supabase.rpc("app_ver_sociedad", { p_sociedad: s || null });
+    if (error) { enCambio.current = false; setNuevaVista(null); return; }
+    const { data: suyas } = await supabase.from("effi_accounts").select("slug,tipo").eq("activa", true);
+    const orden = (suyas ?? []).map((x) => ({ slug: x.slug as string, tienda: x.tipo === "tienda" }))
+      .sort((a, b) => Number(b.tienda) - Number(a.tienda) || ordenCuenta(a.slug) - ordenCuenta(b.slug));
+    const p = new URLSearchParams();
+    // Global junta los países y el Agente abre siempre en hoy: no llevan el filtro común.
+    if (path !== "/global" && orden[0]) p.set("c", orden[0].slug);
     // El país guardado puede ser de otra sociedad: se suelta y se quedan solo las fechas.
-    try { const g = JSON.parse(localStorage.getItem(FILTRO_COMUN) ?? "{}"); delete g.c; localStorage.setItem(FILTRO_COMUN, JSON.stringify(g)); setFiltroGuardado(g); } catch { /* sin almacenamiento */ }
-    start(() => { router.push(path); router.refresh(); });
+    try {
+      const g = JSON.parse(localStorage.getItem(FILTRO_COMUN) ?? "{}"); delete g.c;
+      if (path !== "/agente" && g.d && g.h) { p.set("d", g.d); p.set("h", g.h); }
+      localStorage.setItem(FILTRO_COMUN, JSON.stringify(g)); setFiltroGuardado(g);
+    } catch { /* sin almacenamiento */ }
+    // Se cambia la dirección sin pedir nada y se recarga una vez (menú y pantalla juntos).
+    window.history.replaceState(null, "", p.size ? `${path}?${p}` : path);
+    start(() => router.refresh());
   }
+  // Cuando ya se dibujó la sociedad escogida, se quita el aviso.
+  useEffect(() => {
+    if (nuevaVista !== null && !cambiando && (vista ?? "") === nuevaVista) { enCambio.current = false; setNuevaVista(null); }
+  }, [nuevaVista, cambiando, vista]);
+  // Si algo falla en el camino (se cayó el internet), el aviso no se queda pegado.
+  useEffect(() => {
+    if (nuevaVista === null) return;
+    const t = setTimeout(() => { enCambio.current = false; setNuevaVista(null); }, 20_000);
+    return () => clearTimeout(t);
+  }, [nuevaVista]);
   // Filtro común (país y fechas): el último que se eligió en cualquier pantalla se recuerda en este navegador y el menú lo
   // lleva a todas las pestañas, aunque se pase por una pantalla que no lo usa (pedido del dueño, 25-dic-2026).
   const [filtroGuardado, setFiltroGuardado] = useState<Record<string, string>>({});
@@ -97,7 +128,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
       const uid = s.session?.user.id;
       if (!uid) return;
       const { data } = await supabase.from("app_usuarios").select("sociedad_vista").eq("user_id", uid).maybeSingle();
-      if (vivo && data && ((data.sociedad_vista as string | null) ?? null) !== (vista ?? null)) router.refresh();
+      if (vivo && !enCambio.current && data && ((data.sociedad_vista as string | null) ?? null) !== (vista ?? null)) router.refresh();
     }
     revisar();
     const alVolver = () => { if (document.visibilityState === "visible") revisar(); };
@@ -278,7 +309,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           </div>
           <div className="mt-0.5 flex items-center gap-1.5">
             {sociedades ? (
-              <select value={demo ? "__demo" : vista ?? ""} onChange={(e) => verSociedad(e.target.value)} disabled={cambiando}
+              <select value={demo ? "__demo" : nuevaVista ?? vista ?? ""} onChange={(e) => verSociedad(e.target.value)} disabled={nuevaVista !== null}
                 aria-label="Qué sociedad ver"
                 className="-ml-1 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[11px] text-muted hover:border-line hover:text-text focus:border-line">
                 <option value="" className="bg-bg text-text">Todas las sociedades</option>
@@ -346,6 +377,15 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
 
   return (
     <>
+      {/* Mientras llega la sociedad escogida se tapa la pantalla, para no leer cifras de la anterior bajo el nombre nuevo. */}
+      {nuevaVista !== null && (
+        <div role="status" className={`fixed inset-0 z-[35] flex items-start justify-center bg-bg/75 pt-[30vh] backdrop-blur-sm ${oculto ? "" : "md:left-60"}`}>
+          <span className="flex items-center gap-2.5 rounded-full border border-line bg-panel px-5 py-3 text-sm font-semibold shadow-lg">
+            <span className="size-4 rounded-full border-2 border-blue-2 border-t-transparent animate-spin" aria-hidden />
+            Abriendo {nuevaVista || "todas las sociedades"}…
+          </span>
+        </div>
+      )}
       {/* Celular: barra superior con el nombre y el tema; el menú se saca con el botón flotante del medio. */}
       <div className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 border-b border-line bg-bg/85 backdrop-blur">
         <div className="flex items-center gap-2">

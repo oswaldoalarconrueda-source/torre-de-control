@@ -46,7 +46,7 @@ export default async function DatosPage({ searchParams }: PageProps<"/datos">) {
         <ResumenDiario f={f} sp={sp} hoy={hoyBogota()} plataforma={plataforma} />
       </div>
       <EstadoPyG f={f} plataforma={plataforma} />
-      <CuadrosDatos f={f} plataforma={plataforma} parte="pendientes" />
+      <CuadrosDatos f={f} plataforma={plataforma} parte="pendientes" verTodas={sp.inc === "todas"} />
       <CuadrosDatos f={f} plataforma={plataforma} parte="gastos" />
     </>
   );

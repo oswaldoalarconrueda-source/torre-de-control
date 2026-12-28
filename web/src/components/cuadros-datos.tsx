@@ -22,7 +22,8 @@ const MESES_LARGO = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Jul
 const fechaCorta = (iso: string) => `${Number(iso.slice(8, 10))}-${MESES[Number(iso.slice(5, 7)) - 1]}`;
 
 // parte "pendientes" va debajo del PyG; parte "gastos" (con la nota final) cierra la página.
-export async function CuadrosDatos({ f, plataforma, parte }: { f: Filtros; plataforma: Plataforma; parte: "pendientes" | "gastos" }) {
+// verTodas: la lista de inconsistencias completa (?inc=todas); sin él, las primeras MAX_INCONSISTENCIAS con el total de todas.
+export async function CuadrosDatos({ f, plataforma, parte, verTodas = false }: { f: Filtros; plataforma: Plataforma; parte: "pendientes" | "gastos"; verTodas?: boolean }) {
   const usuario = parte === "gastos" ? await getUsuario() : null;
   const socio = !!usuario && esSocio(usuario);
   const qs = `?c=${f.cuentas?.[0] ?? ""}&d=${f.desde}&h=${f.hasta}`;
@@ -37,7 +38,7 @@ export async function CuadrosDatos({ f, plataforma, parte }: { f: Filtros; plata
 
   if (parte === "pendientes") return (
     <>
-      {p ? <Inconsistencias p={p.inconsistencias} $={$} nom={(x: string) => nombrePlataforma(x, cuenta, plataforma)} /> : <p className="text-sm text-red mt-3">No se pudieron calcular las inconsistencias: {error}</p>}
+      {p ? <Inconsistencias p={p.inconsistencias} maximo={verTodas ? Infinity : MAX_INCONSISTENCIAS} hrefTodas={`${qs}${plataforma === "effi" ? "" : `&pl=${plataforma}`}&inc=todas`} $={$} nom={(x: string) => nombrePlataforma(x, cuenta, plataforma)} /> : <p className="text-sm text-red mt-3">No se pudieron calcular las inconsistencias: {error}</p>}
       {p && <Proyeccion filas={p.proyeccion} $={$} bodega={BODEGA[cuenta]} nom={(x: string) => nombrePlataforma(x, cuenta, plataforma)} />}
     </>
   );
@@ -72,7 +73,10 @@ function Recuadro({ titulo, ayuda, children }: { titulo: string; ayuda: string; 
 const TH = "text-[11px] uppercase tracking-widest font-mono text-muted font-medium px-3 pb-1";
 const fila = (color: string) => ({ className: "rounded-l-xl border-l-4 bg-tinte/[0.03] pl-3 pr-2 py-2.5", style: { borderColor: color } });
 
-function Inconsistencias({ p, $, nom }: { p: NonNullable<Awaited<ReturnType<typeof kpiPendientes>>["data"]>["inconsistencias"]; $: (v: number) => string; nom: (p: string) => string }) {
+// En una proveeduría son miles de guías y dibujarlas todas demoraba la pantalla más de 10 segundos (28-dic-2026).
+const MAX_INCONSISTENCIAS = 100;
+
+function Inconsistencias({ p, maximo, hrefTodas, $, nom }: { maximo: number; hrefTodas: string; p: NonNullable<Awaited<ReturnType<typeof kpiPendientes>>["data"]>["inconsistencias"]; $: (v: number) => string; nom: (p: string) => string }) {
   const esperado = (i: (typeof p)[number]) => i.venta - i.costo - i.flete;
   const total = p.reduce((a, i) => a + esperado(i), 0);
   return (
@@ -88,7 +92,7 @@ function Inconsistencias({ p, $, nom }: { p: NonNullable<Awaited<ReturnType<type
             </tr>
           </thead>
           <tbody>
-            {p.map((i) => (
+            {p.slice(0, maximo).map((i) => (
               <tr key={`${i.plataforma}-${i.guia}`}>
                 <td {...fila(COLOR_PLATAFORMA[i.plataforma])}>
                   <span className="font-mono font-semibold">{i.guia ?? "—"}</span>
@@ -112,7 +116,9 @@ function Inconsistencias({ p, $, nom }: { p: NonNullable<Awaited<ReturnType<type
             <tr>
               <td className="rounded-l-xl border-l-4 border-text bg-tinte/[0.06] pl-3 py-2.5 font-semibold" colSpan={6}>TOTAL ({entero(p.length)} {p.length === 1 ? "guía" : "guías"})</td>
               <td className="bg-tinte/[0.06] px-3 text-right num font-semibold text-green">{$(total)}</td>
-              <td className="rounded-r-xl bg-tinte/[0.06]" />
+              <td className="rounded-r-xl bg-tinte/[0.06] px-3 text-right text-xs">
+                {p.length > maximo && <Link href={hrefTodas} prefetch={false} scroll={false} className="text-blue-2 hover:underline">Se muestran {entero(maximo)} · ver todas</Link>}
+              </td>
             </tr>
           </tbody>
         </table>
