@@ -7,6 +7,7 @@ import { diaCorto, entero, haceCuanto } from "@/lib/formato";
 import { hoyBogota, rangosRapidos, sumarDias } from "@/lib/filtros";
 import { GastoPorDia } from "./charts";
 import { SelectorFechas } from "./selector-fechas";
+import { CashColombia } from "./cash-colombia";
 
 // Saldo en vivo de la wallet Effi de cada país. Effi no da el saldo por API: wallet_en_vivo lo calcula sumando
 // todos los movimientos, anulados incluidos, porque cada anulado tiene su reversión (historia completa en Supabase,
@@ -85,7 +86,7 @@ function sumar(ws: Wallet[]): Wallet {
 }
 
 // dropi = false es la demostración, congelada el 17-nov-2026: sin billeteras de Others, sin equivalentes ni ingresos por día.
-export function WalletEnVivo({ dropi = true }: { dropi?: boolean }) {
+export function WalletEnVivo({ dropi = true, dueno = false }: { dropi?: boolean; dueno?: boolean }) {
   const [datos, setDatos] = useState<Respuesta | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null); // null = todas las wallets
@@ -197,6 +198,8 @@ export function WalletEnVivo({ dropi = true }: { dropi?: boolean }) {
               marcarEffi={false} onClick={() => setSel((s) => (s === clave(w) ? null : clave(w)))} />
           )),
         ])}
+        {/* Joalix: la plata que los clientes pagan por fuera de la plataforma (no en la demostración). */}
+        {dropi && cuentas.some((w) => w.cuenta === "TIENDA_CO") && <CashColombia dueno={dueno} equivale={(v) => equivalente(v, "TIENDA_CO", ingresos)} />}
       </div>
 
       {ingresos && (

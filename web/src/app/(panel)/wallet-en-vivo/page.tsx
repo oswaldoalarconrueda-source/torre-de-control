@@ -5,7 +5,7 @@ import { WalletEnVivo } from "@/components/wallet-en-vivo";
 // 🪙 Wallet en vivo: el saldo de la wallet Effi de cada país, en su moneda, subiendo con cada entrega pagada; y la billetera de
 // Dropi de los países que también venden por Dropi (no en la demostración, que quedó congelada el 17-nov).
 export default async function WalletEnVivoPage() {
-  await exigirModulo("dinero");
+  const u = await exigirModulo("dinero");
   const demo = await enDemo();
   // Las billeteras de Others se ocultaron el 20-nov-2026 y volvieron el 24-nov-2026 (pedido del dueño): cada país con dos o más
   // billeteras muestra una sola tarjeta con el selector Todo / Effi / Others.
@@ -19,7 +19,7 @@ export default async function WalletEnVivoPage() {
           Donde hay más de una billetera, elige si ves todas juntas o cada una por separado.
         </p>
       </div>
-      <WalletEnVivo dropi={MOSTRAR_OA && !demo} />
+      <WalletEnVivo dropi={MOSTRAR_OA && !demo} dueno={u.rol === "owner"} />
     </div>
   );
 }

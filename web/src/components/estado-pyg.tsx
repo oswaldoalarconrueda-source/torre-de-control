@@ -20,7 +20,7 @@ export async function EstadoPyG({ f, plataforma }: { f: Filtros; plataforma: Pla
   const lineas: LineaPyg[] = [
     ...u.pyg.map((l) => ({
       key: `${l.plataforma}|${l.concepto}`, plataforma: l.plataforma, concepto: l.concepto, n: l.n, monto: Number(l.monto),
-      tipo: INGRESOS.includes(l.concepto) || ((l.concepto === "Transferencias entre wallets" || l.concepto.startsWith("Reembolso del proveedor")) && Number(l.monto) > 0) ? "ingreso" as const : "egreso" as const,
+      tipo: INGRESOS.includes(l.concepto) || ((l.concepto === "Transferencias entre wallets" || /^(Reembolso del proveedor|Otros ingresos|Ventas pagadas por anticipado)/.test(l.concepto)) && Number(l.monto) > 0) ? "ingreso" as const : "egreso" as const,
       excluidoInicial: l.excluido, aFlujo: l.excluido,
     })),
     { key: "Ambas|Inversión Ads", plataforma: "Ambas", concepto: "Inversión Ads (Meta)", n: null, monto: -((u.publicidad.total ?? 0) - u.publicidad.recargos.reduce((a, x) => a + x.monto, 0)), tipo: "egreso", excluidoInicial: false },
