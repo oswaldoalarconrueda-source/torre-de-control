@@ -36,7 +36,8 @@ const COLUMNAS = ["COP", "USD", "GTQ"] as const;
 /** Moneda principal: en ella se reparte, se lleva el saldo de cada socio y se acumula. */
 const PRINCIPAL = "COP" as const;
 // Regla del dueño (27-dic-2026): él paga la pauta con sus tarjetas y el banco le cobra el 4x1000 al sacar esa plata. La sociedad
-// lo cubre completo: 0,4 % de toda la pauta, desde agosto de 2026 (no lo que el banco haya cobrado en cada pago).
+// lo cubre completo: 0,4 % de toda la pauta, desde agosto de 2026 (no lo que el banco haya cobrado en cada pago). Desde el
+// 28-dic-2026 también el de las aplicaciones, que se pagan con las mismas tarjetas, en su propio renglón.
 const GMF_PAUTA = 0.004;
 const GMF_DESDE = "2026-08-01";
 // Como en el proyecto anterior: Guatemala, Ecuador y Colombia (en el orden en que empezaron a vender), luego Costa Rica.
@@ -122,6 +123,10 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
     const conValor = filas.filter((f) => f.valor !== null);
     const pautaCop = (pautaR.data ?? []).reduce((x, g) => x + Number(g.monto_cop), 0);
     const gmfCop = Math.round(pautaCop * GMF_PAUTA);
+    // Solo las pagadas con tarjeta: las que salieron de la relación de efectivo no pasan por el banco del dueño.
+    const appsCop = filas.reduce((x, f, i) => x + (vivos[i].data?.gastos.apps.detalle ?? [])
+      .filter((g) => g.mes >= GMF_DESDE.slice(0, 7) && !/\(efectivo\)$/.test(g.concepto)).reduce((y, g) => y + convertir(Number(g.monto), f.info.divisa, "COP"), 0), 0);
+    const gmfAppsCop = Math.round(appsCop * GMF_PAUTA) || 0;
     // El recargo de la tarjeta (Davivienda, 2 %) ya viene restado: es parte de la publicidad de cada país (dueño, 27-dic-2026).
     const recs = vivos.flatMap((v) => v.data?.publicidad.recargos ?? []);
     const recargos = [...new Set(recs.map((x) => x.tarjeta))].map((t) => {
@@ -133,7 +138,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       const xs = exs.filter((x) => x.concepto === concepto);
       return { concepto, nota: xs[0].nota as string | null, tarjetas: [...new Set(xs.map((x) => String(x.tarjeta)))], cobros: xs.reduce((a, x) => a + Number(x.cobros), 0), cop: xs.reduce((a, x) => a + Number(x.monto), 0) };
     });
-    const costosPautaCop = gmfCop + extras.reduce((a, x) => a + x.cop, 0);
+    const costosPautaCop = gmfCop + gmfAppsCop + extras.reduce((a, x) => a + x.cop, 0);
     const gmf = Object.fromEntries(COLUMNAS.map((d) => [d, convertir(gmfCop, "COP", d)])) as Record<string, number>;
     const tot = Object.fromEntries(COLUMNAS.map((d) => [d, conValor.reduce((x, f) => x + convertir(f.valor!, f.info.divisa, d), 0) - (costosPautaCop ? convertir(costosPautaCop, "COP", d) : 0)])) as Record<string, number>;
     const factorProv = per.provision_pct / 100;
@@ -146,7 +151,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       const corresponde = aRepartir * (Number(s.pct) / 100);
       return { ...s, pagos, retirado, corresponde, saldo: corresponde - retirado };
     });
-    return { per, trm, convertir, filas, tot, pautaCop, gmfCop, gmf, recargos, extras, factorProv, divs, aRepartir, socios, pagado: divs.reduce((x, d) => x + retiroCop(d), 0) };
+    return { per, trm, convertir, filas, tot, pautaCop, gmfCop, gmf, appsCop, gmfAppsCop, recargos, extras, factorProv, divs, aRepartir, socios, pagado: divs.reduce((x, d) => x + retiroCop(d), 0) };
   };
   const calculos = await Promise.all(periodos.map(calcular));
   const actual = calculos.find((x) => x.per.id === periodo.id)!;
@@ -212,6 +217,15 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">0,4 % de {plata(actual.pautaCop, "COP")} COP; lo cubre la sociedad</span>
                 </td>
                 {COLUMNAS.map((d) => celda(-actual.gmf[d], d, d === "COP"))}
+              </tr>
+            )}
+            {actual.gmfAppsCop > 0 && (
+              <tr>
+                <td className="max-sm:whitespace-normal max-sm:min-w-32 max-sm:max-w-40">
+                  4x1000 de las aplicaciones
+                  <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">0,4 % de {plata(actual.appsCop, "COP")} COP; lo cubre la sociedad</span>
+                </td>
+                {COLUMNAS.map((d) => celda(-actual.convertir(actual.gmfAppsCop, "COP", d), d, d === "COP"))}
               </tr>
             )}
             {actual.extras.map((x) => (

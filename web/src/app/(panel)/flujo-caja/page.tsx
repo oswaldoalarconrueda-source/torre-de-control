@@ -168,7 +168,7 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
       <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <div className="card p-4"><Rotulo>Plata que entró</Rotulo><div className="num text-2xl font-semibold text-green mt-1.5">{pesos(entro)}</div><div className="text-xs text-muted mt-1">{vista.filter((m) => m.monto > 0).length} retiros de wallet</div></div>
         <div className="card p-4"><Rotulo>Plata que salió</Rotulo><div className="num text-2xl font-semibold text-red mt-1.5">{pesos(salio)}</div><div className="text-xs text-muted mt-1">pagos de tarjeta y 4x1000</div></div>
-        <div className="card p-4"><Rotulo>Saldo neto</Rotulo><div className={`num text-2xl font-semibold mt-1.5 ${corrido < 0 ? "text-red" : ""}`}>{pesos(corrido)}</div><div className="text-xs text-muted mt-1">{mes === "todo" ? "acumulado desde julio" : `venía ${pesos(saldoInicial)}`}</div></div>
+        <div className="card p-4"><Rotulo>Saldo neto</Rotulo><div className={`num text-2xl font-semibold mt-1.5 ${corrido < 0 ? "text-red" : ""}`}>{pesos(corrido)}</div><div className="text-xs text-muted mt-1">{mes === "todo" ? `acumulado desde ${meses.length ? nombreMes(meses[0]).toLowerCase() : "el inicio"}; no es utilidad` : `venía ${pesos(saldoInicial)}`}</div></div>
         <div className="card p-4"><Rotulo>Conciliados</Rotulo><div className="num text-2xl font-semibold mt-1.5">{nConc} de {vista.length}</div><div className="text-xs text-muted mt-1">con su respaldo en el banco o en Effi</div></div>
       </div>
 
