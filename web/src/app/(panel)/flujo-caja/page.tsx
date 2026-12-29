@@ -11,7 +11,7 @@ import { CATEGORIAS_RETIRO } from "@/lib/retiros";
 // movimiento está conciliado. Debajo: resumen por concepto, retiros de wallet que no pasaron por la cuenta principal, movimientos de
 // otras sociedades en la misma cuenta y lo que falta identificar. El flujo diario de antes (publicidad vs. wallet) sigue en
 // /flujo-caja/diario. Datos: app_flujo_caja (cargado desde la conciliación de la cuenta principal, que no se sube), app_wallet_retiros (cada retiro con su explicación)
-// y el 4x1000 de app_pub_gmf (el mismo de Pagos de publicidad y Utilidad).
+// y el 4x1000, que es el 4 por mil de los pagos a las tarjetas (Pagos de publicidad muestra lo que cobró el banco).
 
 type Mov = {
   id: number; sociedad: string | null; cuenta_banco: string; fecha: string; tipo: "INGRESO" | "GASTO"; concepto: string; pais: string | null;
@@ -89,12 +89,19 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
   const [ctaPrincipal = "principal", ctaPersonal = "personal"] = [...porCuenta.entries()].sort((x, y) => y[1] - x[1]).map(([c]) => c);
   const retiros = ((retR.data ?? []) as Retiro[]).map((r) => ({ ...r, valor: n(r.valor), valor_cop: r.valor_cop == null ? null : n(r.valor_cop) }));
 
-  // 4x1000 que cubre la sociedad: un movimiento por mes (el mismo de Pagos de publicidad).
+  // 4x1000 que cubre la sociedad: un movimiento por mes. Desde agosto es el 4 por mil COMPLETO de lo que se pagó a las
+  // tarjetas (dueño, 28-dic-2026), sin la parte exenta que descuenta el banco; antes, lo que cobró el banco.
+  const GMF_DESDE = "2026-08-01";
   const gmfMes = new Map<string, number>();
-  for (const g of gmfR.data ?? []) gmfMes.set(String(g.mes), (gmfMes.get(String(g.mes)) ?? 0) + n(g.gmf));
+  for (const g of gmfR.data ?? []) if (String(g.mes) < GMF_DESDE) gmfMes.set(String(g.mes), (gmfMes.get(String(g.mes)) ?? 0) + n(g.gmf));
+  for (const m of todos) {
+    if (m.grupo !== "flujo" || m.sociedad !== sociedad || m.concepto !== "Pago TDC" || m.fecha < GMF_DESDE) continue;
+    const k = `${m.fecha.slice(0, 7)}-01`;
+    gmfMes.set(k, (gmfMes.get(k) ?? 0) - m.monto * 0.004);
+  }
   const movGmf: Mov[] = [...gmfMes.entries()].map(([mes, v], i) => ({
     id: -1 - i, sociedad, cuenta_banco: ctaPrincipal, fecha: finDeMes(mes), tipo: "GASTO", concepto: "4x1000", pais: null, tarjeta: null,
-    observacion: "Lo cobra el banco al mover la plata para pagar las tarjetas; lo cubre la sociedad", original: null, monto: -v, conciliado: true, estado: null, grupo: "flujo", nota: null,
+    observacion: "4 por mil de lo que se pagó a las tarjetas en el mes; lo cubre la sociedad", original: null, monto: -v, conciliado: true, estado: null, grupo: "flujo", nota: null,
   }));
 
   const propios = [...todos.filter((m) => m.grupo === "flujo" && m.sociedad === sociedad), ...movGmf]
