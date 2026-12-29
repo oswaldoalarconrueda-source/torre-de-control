@@ -11,10 +11,10 @@ export function Proximamente({ titulo, emoji, fuentes, secciones }: { titulo: st
         <span aria-hidden className="mr-2">{emoji}</span>
         {titulo}
       </h1>
-      <p className="text-sm text-muted mt-1.5">Pestaña de tu Dashboard Joalix Group · en construcción</p>
+      <p className="text-sm text-muted mt-1.5">Pestaña en construcción</p>
       <div className="grid md:grid-cols-2 gap-3 mt-6">
         <section className="card p-5">
-          <h2 className="font-display font-semibold">Secciones (como en tu dashboard)</h2>
+          <h2 className="font-display font-semibold">Secciones</h2>
           <ul className="mt-3 space-y-2">
             {secciones.map((s) => (
               <li key={s} className="flex items-center gap-2 text-sm">

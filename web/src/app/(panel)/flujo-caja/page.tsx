@@ -70,7 +70,10 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
   const { data: vis } = await supabase.rpc("app_cuentas_visibles", { p_modulo: "resumen" });
   const { data: cuentasData } = await supabase.from("effi_accounts").select("slug, sociedad").in("slug", ((vis as string[] | null) ?? ["-"]));
   const sociedadesVisibles = SOCIEDADES.filter((s) => (cuentasData ?? []).some((c) => c.sociedad === s));
-  const sociedad = sociedadesVisibles.includes(String(sp.s)) ? String(sp.s) : sociedadesVisibles[0] ?? "Joalix AA Group";
+  const sociedad = sociedadesVisibles.includes(String(sp.s)) ? String(sp.s) : sociedadesVisibles[0] ?? "";
+  // Las sociedades son independientes (dueño, 28-dic-2026): lo de otras sociedades, lo personal y lo que no tiene sociedad
+  // sale únicamente al dueño y cuando mira «Todas las sociedades».
+  const mirandoTodas = esDueno && sociedadesVisibles.length > 1;
 
   const [movR, retR, gmfR, tarjR] = await Promise.all([
     supabase.from("app_flujo_caja").select("*").order("fecha").order("id").limit(5000),
@@ -273,7 +276,7 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
         ) : <p className="text-sm text-muted">No hay retiros de wallet de esta sociedad en el período.</p>}
       </Seccion>
 
-      <Seccion titulo={`Movimientos de otras sociedades en la ${ctaPrincipal} · por cruzar`} extra={pesos(otras.reduce((a, m) => a + m.monto, 0))}
+      {mirandoTodas && <Seccion titulo={`Movimientos de otras sociedades en la ${ctaPrincipal}`} extra={pesos(otras.reduce((a, m) => a + m.monto, 0))}
         detalle="Salen o entran por la misma cuenta, pero son de otra sociedad (o falta definir de cuál). No suman al saldo de esta sociedad.">
         {otras.length ? (
           <div className="overflow-x-auto">
@@ -287,16 +290,16 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
                     <td className="bg-tinte/[0.03] font-mono text-xs">{m.concepto}{m.pais ? ` ${BANDERA[m.pais] ?? m.pais}` : ""}</td>
                     <td className="bg-tinte/[0.03]">{m.tarjeta && <ChipTarjeta t={m.tarjeta} info={tarjetas.get(m.tarjeta)} />}</td>
                     <td className="bg-tinte/[0.03] text-right">{valor(m.monto)}</td>
-                    <td className="rounded-r-lg bg-tinte/[0.03] text-right pr-3"><Pildora tono="ambar">⏳ {m.sociedad ? `Por cruzar con ${m.sociedad}` : (m.observacion ?? "Por definir")}</Pildora></td>
+                    <td className="rounded-r-lg bg-tinte/[0.03] text-right pr-3">{m.conciliado ? <Pildora tono="verde">✓ Cuadrado</Pildora> : <Pildora tono="ambar">⏳ {m.sociedad ? "Por verificar" : (m.observacion ?? "Por definir")}</Pildora>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : <p className="text-sm text-muted">No hay movimientos de otras sociedades en el período.</p>}
-      </Seccion>
+      </Seccion>}
 
-      {esDueno && (entreCuentas.length > 0 || personales.length > 0) && (
+      {mirandoTodas && (entreCuentas.length > 0 || personales.length > 0) && (
         <Seccion titulo={`Solo para ti · traslados con la ${ctaPersonal} y movimientos personales`} detalle={`No suman al flujo de ninguna sociedad. Los traslados son plata que va y viene entre la ${ctaPrincipal} y tu cuenta ${ctaPersonal}; los personales los confirmaste tú.`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-separate border-spacing-y-1 min-w-[620px]">
@@ -315,7 +318,7 @@ export default async function FlujoCajaPage({ searchParams }: PageProps<"/flujo-
         </Seccion>
       )}
 
-      {esDueno && sinIdentificar.length > 0 && (
+      {mirandoTodas && sinIdentificar.length > 0 && (
         <Seccion titulo="Movimientos sin identificar" extra={`${sinIdentificar.length} movimientos`}
           detalle={`Transferencias, consumos y PSE de la ${ctaPrincipal} que todavía no tienen respaldo. No suman al flujo hasta confirmar qué son.`}>
           {sinIdMeses.map((mm) => {

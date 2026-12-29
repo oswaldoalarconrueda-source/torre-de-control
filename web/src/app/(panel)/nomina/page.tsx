@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient, exigirSocio } from "@/lib/supabase/server";
+import { createClient, exigirSocio, sociedadEnPantalla } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros } from "@/lib/filtros";
 import { infoCuenta, ordenCuenta } from "@/lib/paises";
 import { dinero } from "@/lib/formato";
@@ -118,8 +118,7 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
   const corto = mesCorto;
 
   const supabase = await createClient();
-  const { data: acc } = await supabase.from("effi_accounts").select("sociedad").eq("slug", c0 || "TIENDA_CO").maybeSingle();
-  const sociedad = (acc?.sociedad as string | null) ?? "Joalix AA Group";
+  const sociedad = await sociedadEnPantalla(supabase, c0);
   const { data: cs } = await supabase.from("effi_accounts").select("slug").eq("sociedad", sociedad).eq("tipo", "tienda");
   const cuentas = (cs ?? []).map((c) => c.slug as string).sort((a, b) => ordenCuenta(a) - ordenCuenta(b));
   // Se lee desde el mes anterior al primero hasta el 5 del mes siguiente al último (la segunda quincena a veces se
@@ -214,7 +213,7 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
       <div className="pt-8 mb-6">
         <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">👷 Nómina</h1>
         <p className="text-sm text-muted mt-1.5">
-          {sociedad} · {periodo} · todos los países juntos. Toque a una persona para ver lo que ha ganado quincena a quincena.
+          {sociedad ? `${sociedad} · ` : ""}{periodo} · todos los países juntos. Toque a una persona para ver lo que ha ganado quincena a quincena.
         </p>
       </div>
       <SelectorPeriodo p={per} extra={{ c: c0, p: pSel }} />

@@ -86,7 +86,10 @@ export default async function PagosPublicidadPage({ searchParams }: PageProps<"/
   const { data: vis } = await supabase.rpc("app_cuentas_visibles", { p_modulo: "resumen" });
   const { data: cuentasData } = await supabase.from("effi_accounts").select("slug, sociedad").in("slug", ((vis as string[] | null) ?? ["-"]));
   const sociedadesVisibles = SOCIEDADES.filter((s) => (cuentasData ?? []).some((c) => c.sociedad === s));
-  const sociedad = sociedadesVisibles.includes(String(sp.s)) ? String(sp.s) : sociedadesVisibles[0] ?? "Joalix AA Group";
+  const sociedad = sociedadesVisibles.includes(String(sp.s)) ? String(sp.s) : sociedadesVisibles[0] ?? "";
+  // Lo que no tiene sociedad y el informativo de extractos (tarjetas de varias sociedades) salen solo al dueño y cuando mira
+  // «Todas las sociedades»: cada sociedad es independiente (dueño, 28-dic-2026).
+  const mirandoTodas = esDueno && sociedadesVisibles.length > 1;
   const tiendas = (cuentasData ?? []).filter((c) => c.sociedad === sociedad).map((c) => c.slug as string);
 
   const pers = periodos(hoy);
@@ -257,8 +260,8 @@ export default async function PagosPublicidadPage({ searchParams }: PageProps<"/
                   {t.conExtracto ? <div className="font-semibold text-green">✓ Extracto cargado</div> : t.pagos && t.banco === t.pagos ? <div className="font-semibold text-green">✓ Con aviso del banco</div> : <div className="font-semibold text-amber">Sin extracto cargado</div>}
                   {(t.conExtracto || t.aviso > 0) && (
                     <div className="text-muted">
-                      {esDueno && t.sinPago ? `${t.sinPago} cobros de Meta en el extracto sin pago cargado (${pesos(t.sinPagoMonto)})` : t.extracto === t.pagos ? "Todos los cobros de Meta del extracto tienen pago cargado" : t.pagos > t.banco ? `${t.pagos - t.banco} pagos de Meta sin respaldo del banco` : `${t.aviso} con aviso del banco, sin extracto de esa fecha`}
-                      {esDueno && tarjetasInfo.includes(t.t) && <> <a href={`#ext-${t.t}`} className="font-semibold text-[var(--text)]">Ver informativo ↓</a></>}
+                      {mirandoTodas && t.sinPago ? `${t.sinPago} cobros de Meta en el extracto sin pago cargado (${pesos(t.sinPagoMonto)})` : t.extracto === t.pagos ? "Todos los cobros de Meta del extracto tienen pago cargado" : t.pagos > t.banco ? `${t.pagos - t.banco} pagos de Meta sin respaldo del banco` : `${t.aviso} con aviso del banco, sin extracto de esa fecha`}
+                      {mirandoTodas && tarjetasInfo.includes(t.t) && <> <a href={`#ext-${t.t}`} className="font-semibold text-[var(--text)]">Ver informativo ↓</a></>}
                     </div>
                   )}
                 </div>
@@ -429,13 +432,13 @@ export default async function PagosPublicidadPage({ searchParams }: PageProps<"/
             </table>
           </div>
         ) : <Vacio>No hay 4x1000 de esta sociedad en el período.</Vacio>}
-        {esDueno && gmfSinTotal > 0 && (
+        {mirandoTodas && gmfSinTotal > 0 && (
           <p className="text-xs text-amber mt-3">Sin sociedad todavía en el período: {pesos(gmfSinTotal)} (transferencias, retiro en efectivo, consumos y tarjetas sin cobros de Meta identificados). Falta decir a quién le toca.</p>
         )}
       </Seccion>
 
       {/* Informativo de extractos */}
-      {esDueno && tarjetasInfo.length > 0 && (
+      {mirandoTodas && tarjetasInfo.length > 0 && (
         <Seccion titulo="Informativo · extractos de tarjeta: cobros sin conciliar, intereses y otros cargos"
           detalle="Cobros de Meta que aparecen en el banco y no tienen pago cargado (pueden ser de otra sociedad u otro BM), e intereses y cargos de cada extracto con quién los cubre.">
           {tarjetasInfo.map((t) => {

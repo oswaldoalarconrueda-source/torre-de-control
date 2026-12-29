@@ -38,7 +38,7 @@ async function huella(f: File) {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function DocumentosCarga({ documentos, usuario }: { documentos: Documento[]; usuario: string | null }) {
+export function DocumentosCarga({ documentos, usuario, cuentas }: { documentos: Documento[]; usuario: string | null; cuentas: string[] }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -56,7 +56,7 @@ export function DocumentosCarga({ documentos, usuario }: { documentos: Documento
       return {
         key: `${archivo.name}-${archivo.size}-${archivo.lastModified}`, archivo,
         tipo: /meta|facebook/i.test(archivo.name) ? "cobros_meta" : "extracto_bancario",
-        cuenta: "TIENDA_CO", mes: mesAnterior(), nota: "",
+        cuenta: cuentas.includes("TIENDA_CO") ? "TIENDA_CO" : ORDEN_CUENTAS.find((c) => cuentas.includes(c)) ?? "", mes: mesAnterior(), nota: "",
         estado: valido && !pesado ? "leido" : "error",
         mensaje: !valido ? "Aquí solo se aceptan .csv y .pdf." : pesado ? "Pesa más de 20 MB." : undefined,
       };
@@ -140,7 +140,7 @@ export function DocumentosCarga({ documentos, usuario }: { documentos: Documento
                 </label>
                 <label className="text-[11px] text-muted">Tienda
                   <select value={it.cuenta} disabled={it.estado !== "leido"} onChange={(e) => cambiar(it.key, { cuenta: e.target.value })} className={`${campo} mt-0.5 text-text`}>
-                    {ORDEN_CUENTAS.map((c) => <option key={c} value={c} className="bg-bg">{CUENTAS[c].bandera} {CUENTAS[c].nombre}</option>)}
+                    {ORDEN_CUENTAS.filter((c) => cuentas.includes(c)).map((c) => <option key={c} value={c} className="bg-bg">{CUENTAS[c].bandera} {CUENTAS[c].nombre}</option>)}
                   </select>
                 </label>
                 <label className="text-[11px] text-muted">Mes

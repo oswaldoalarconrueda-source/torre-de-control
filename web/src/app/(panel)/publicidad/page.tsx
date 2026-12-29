@@ -130,7 +130,7 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
   const filasRec = ((rec?.data ?? []) as Parameters<typeof leerRecargos>[0] & object).filter((x) => tiendas.some((t) => t.cuenta === x.cuenta));
   const recargos = leerRecargos(filasRec);
   const recargoCop = recargos.reduce((a, x) => a + x.cop, 0);
-  const sociedades = new Set(tiendas.map((t) => infoCuenta(t.cuenta).sociedad ?? "Joalix AA Group"));
+  const deLaSociedad = new Set((activas ?? []).map((t) => t.slug as string)); // tiendas que la persona ve
   const paises = tiendas.map((t) => ({ cuenta: t.cuenta, nombre: infoCuenta(t.cuenta).nombre, color: COLOR[infoCuenta(t.cuenta).pais] ?? "#8a94a8", divisa: infoCuenta(t.cuenta).divisa }));
   const conGasto = r?.por_dia.length ? new Set(r.por_dia.map((d) => d.fecha)).size : 0;
   const apiTotal = (r?.por_cuenta_ads ?? []).filter((c) => c.por_api).reduce((a, c) => a + Number(c.total), 0);
@@ -212,7 +212,7 @@ export default async function PublicidadPage({ searchParams }: PageProps<"/publi
       </Panel>
 
       {/* Solo los países de la sociedad que se está viendo (en A un clic no salen Colombia, Ecuador ni Costa Rica). */}
-      <CpaReal porDia={r?.por_dia ?? []} pedidos={(pedidos ?? []).filter((p) => (!f.cuentas || f.cuentas.includes(p.cuenta as string)) && sociedades.has(infoCuenta(p.cuenta as string).sociedad ?? "Joalix AA Group"))
+      <CpaReal porDia={r?.por_dia ?? []} pedidos={(pedidos ?? []).filter((p) => (!f.cuentas || f.cuentas.includes(p.cuenta as string)) && deLaSociedad.has(p.cuenta as string))
         .map((p) => ({ cuenta: p.cuenta as string, fecha: p.fecha as string, pedidos: Number(p.pedidos) }))} conUsd={conUsd} />
 
       {unica && r?.por_dia.length ? (

@@ -77,6 +77,9 @@ export function Cargador({ tiendas }: { tiendas: string[] }) {
   const [subiendo, setSubiendo] = useState(false);
   const [conciliado, setConciliado] = useState<{ cuenta: string; error: string | null; r: Conciliacion | null }[]>([]);
 
+  // Ayudas solo de las plataformas que usa la sociedad que se está viendo.
+  const conDrop = tiendas.some((t) => infoCuenta(t).soloDrop);
+  const conSmart = tiendas.includes("AUNCLIC_GT");
   const cambiar = (key: string, cambio: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...cambio } : x)));
 
   async function agregar(lista: FileList | File[]) {
@@ -87,6 +90,8 @@ export function Cargador({ tiendas }: { tiendas: string[] }) {
           const lectura = await leerArchivo(archivo);
           if (lectura.tipo === "meta_bm") return { key, archivo, lectura, cuenta: null, estado: "leido", avance: 0 };
           const detectada = await verificar(lectura).catch(() => null);
+          // De una tienda que la persona no tiene: no se dice cuál y no se puede guardar.
+          if (detectada?.cuenta === "OTRA TIENDA") return { key, archivo, cuenta: null, error: "Este archivo ya está cargado en una tienda que no es de las tuyas. Revisa que sea el correcto.", estado: "error", avance: 0 };
           // Sin dato previo: la tienda de ese país en la sociedad que se está viendo (si hay una sola).
           const pais = lectura.cuenta ? infoCuenta(lectura.cuenta).pais : "";
           const delPais = tiendas.filter((t) => infoCuenta(t).pais === pais);
@@ -167,9 +172,9 @@ export function Cargador({ tiendas }: { tiendas: string[] }) {
         <FileUp className="size-7 text-blue-2" aria-hidden />
         <div className="font-semibold">Arrastra aquí los archivos o haz clic para elegirlos</div>
         <div className="text-xs text-muted max-w-xl">
-          Others: <span className="font-mono">ordenes_*.xlsx</span>, <span className="font-mono">ordenes_productos_*.xlsx</span> e <span className="font-mono">historial de cartera-*.xlsx</span>.
-          Drop + icomfly (A un clic Honduras y El Salvador): <span className="font-mono">reporte-ordenes-*.xlsx</span>, <span className="font-mono">movimientos-*.xlsx</span> y <span className="font-mono">trazabilidad_pedidos_*.xlsx</span>, los tres juntos.
-          Smart Commerce (A un clic Guatemala): <span className="font-mono">Pedidos_*.xlsx</span>, el reporte de pedidos completo, y <span className="font-mono">Transacciones_*.xlsx</span>, la billetera (los dos se pueden subir acumulados).
+          {conDrop || conSmart ? "Dropi" : "Others"}: <span className="font-mono">ordenes_*.xlsx</span>, <span className="font-mono">ordenes_productos_*.xlsx</span> e <span className="font-mono">historial de cartera-*.xlsx</span>.{" "}
+          {conDrop && <>Drop + icomfly (Honduras y El Salvador): <span className="font-mono">reporte-ordenes-*.xlsx</span>, <span className="font-mono">movimientos-*.xlsx</span> y <span className="font-mono">trazabilidad_pedidos_*.xlsx</span>, los tres juntos. </>}
+          {conSmart && <>Smart Commerce (Guatemala): <span className="font-mono">Pedidos_*.xlsx</span>, el reporte de pedidos completo, y <span className="font-mono">Transacciones_*.xlsx</span>, la billetera (los dos se pueden subir acumulados). </>}
           Meta: el CSV de cada Business Manager con país, cuenta, campaña, día y monto gastado en COP. Puedes subir varios a la vez.
         </div>
         <input id="archivos-carga" ref={input} type="file" multiple accept=".xlsx,.csv" className="sr-only"

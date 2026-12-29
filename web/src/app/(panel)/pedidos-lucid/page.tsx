@@ -28,7 +28,7 @@ export default async function PedidosLucidPage({ searchParams }: PageProps<"/ped
   // Tiendas: el dueño, las de la sociedad que tenga elegida arriba (sin elegir, Joalix); los socios, las tiendas que ven;
   // los empleados, las que tengan con este módulo.
   const vista = esOwner
-    ? ((await supabase.from("app_usuarios").select("sociedad_vista").eq("user_id", u.id).maybeSingle()).data?.sociedad_vista as string | null) ?? "Joalix AA Group"
+    ? ((await supabase.from("app_usuarios").select("sociedad_vista").eq("user_id", u.id).maybeSingle()).data?.sociedad_vista as string | null)
     : null;
   const { data: tiendas } = esOwner
     ? await supabase.from("effi_accounts").select("slug").eq("tipo", "tienda").eq("sociedad", vista).eq("activa", true)

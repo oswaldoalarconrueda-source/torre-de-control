@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient, exigirSocio } from "@/lib/supabase/server";
+import { createClient, exigirSocio, sociedadEnPantalla } from "@/lib/supabase/server";
 import { hoyBogota, leerFiltros } from "@/lib/filtros";
 import { kpiUtilidad } from "@/lib/datos";
 import { dinero } from "@/lib/formato";
@@ -33,8 +33,7 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
   const per = leerPeriodo(sp, INICIO, hoy);
 
   const supabase = await createClient();
-  const { data: acc } = await supabase.from("effi_accounts").select("sociedad").eq("slug", c0 || "TIENDA_CO").maybeSingle();
-  const sociedad = (acc?.sociedad as string | null) ?? "Joalix AA Group";
+  const sociedad = await sociedadEnPantalla(supabase, c0);
   const { data: cs } = await supabase.from("effi_accounts").select("slug").eq("sociedad", sociedad).eq("tipo", "tienda").eq("activa", true);
   const cuentas = (cs ?? []).map((c) => c.slug as string).sort((a, b) => ordenCuenta(a) - ordenCuenta(b));
 
@@ -97,7 +96,7 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
       <div className="pt-8 mb-6">
         <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">🧮 Resumen de gastos</h1>
         <p className="text-sm text-muted mt-1.5">
-          {sociedad} · {per.etiqueta} · todo lo que resta el PyG: publicidad, nómina (gastos administrativos) y operativos y otros, cada país en su moneda.
+          {sociedad ? `${sociedad} · ` : ""}{per.etiqueta} · todo lo que resta el PyG: publicidad, nómina (gastos administrativos) y operativos y otros, cada país en su moneda.
         </p>
       </div>
       <SelectorPeriodo p={per} extra={{ c: c0, paises: paisesParam }} />

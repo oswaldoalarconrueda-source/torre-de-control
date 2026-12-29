@@ -13,17 +13,23 @@ export default async function CargasPage() {
   const dueno = u.rol === "owner";
   const supabase = await createClient();
   // Tiendas de la sociedad que el dueño está viendo (la base filtra effi_accounts por esa sociedad).
-  const [{ data: cargas }, { data: estado }, { data: documentos }, { data: tiendasData }, { data: permitidas }] = await Promise.all([
-    supabase.from("app_cargas").select("id,tipo,cuenta,archivo,filas,resumen,creado_en").order("id", { ascending: false }).limit(30),
+  const [{ data: cargas }, { data: estado }, { data: documentos }, { data: tiendasData }, { data: vistasData }, { data: permitidas }] = await Promise.all([
+    supabase.from("app_cargas").select("id,tipo,cuenta,archivo,filas,resumen,creado_en").order("id", { ascending: false }).limit(300),
     supabase.rpc("app_estado_cargas"),
     dueno ? supabase.from("app_documentos").select("id,tipo,cuenta,mes,nota,archivo,ruta,bytes,subido_por,creado_en").order("id", { ascending: false }).limit(100) : Promise.resolve({ data: [] }),
     supabase.from("effi_accounts").select("slug").eq("tipo", "tienda").eq("activa", true),
+    supabase.from("effi_accounts").select("slug, sociedad"),
     dueno ? Promise.resolve({ data: null }) : supabase.rpc("app_cuentas_visibles", { p_modulo: "cargas" }),
   ]);
   const conCargas = new Set((permitidas as string[] | null) ?? []);
   const tiendas = (tiendasData ?? []).map((t) => t.slug as string).filter((s) => dueno || conCargas.has(s))
     .sort((a, b) => ordenCuenta(a) - ordenCuenta(b));
-  const filasEstado = (estado ?? []) as { cuenta: string; fuente: string; filas: number; desde: string | null; hasta: string | null }[];
+  // Solo lo de la sociedad que se está viendo; lo que trae varias sociedades (sin tienda) sale al mirar «Todas».
+  const vistas = new Set((vistasData ?? []).map((t) => t.slug as string));
+  const variasSociedades = new Set((vistasData ?? []).map((t) => t.sociedad)).size > 1;
+  const esDeAqui = (c: string | null) => (c ? vistas.has(c) : variasSociedades);
+  const cargasVistas = (cargas ?? []).filter((c) => esDeAqui(c.cuenta as string | null)).slice(0, 30);
+  const filasEstado = ((estado ?? []) as { cuenta: string; fuente: string; filas: number; desde: string | null; hasta: string | null }[]).filter((e) => esDeAqui(e.cuenta));
 
   return (
     <div className="pt-8 space-y-3">
@@ -38,7 +44,7 @@ export default async function CargasPage() {
       <Cargador tiendas={tiendas} />
 
       {/* Documentos financieros (extractos, facturas de Meta): solo el dueño. */}
-      {dueno && <DocumentosCarga documentos={(documentos ?? []) as Documento[]} usuario={u?.email ?? null} />}
+      {dueno && <DocumentosCarga documentos={((documentos ?? []) as Documento[]).filter((d) => !d.cuenta || esDeAqui(d.cuenta))} usuario={u?.email ?? null} cuentas={[...vistas]} />}
 
       <Panel titulo="Qué hay cargado" detalle="Por tienda y fuente">
         {filasEstado.length ? (
@@ -60,11 +66,11 @@ export default async function CargasPage() {
       </Panel>
 
       <Panel titulo="Últimas cargas">
-        {cargas?.length ? (
+        {cargasVistas.length ? (
           <TablaScroll>
             <thead><tr><th>Cuándo</th><th>Tipo</th><th>Tienda</th><th>Archivo</th><th className="text-right">Filas</th><th>Fechas del archivo</th></tr></thead>
             <tbody>
-              {cargas.map((c) => {
+              {cargasVistas.map((c) => {
                 const r = c.resumen as { desde?: string; hasta?: string } | null;
                 return (
                   <tr key={c.id}>

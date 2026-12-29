@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { esSocio, primeraRuta, tieneModulo, type Acceso, type ModuloId, type Rol } from "@/lib/modulos";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { ordenCuenta } from "@/lib/paises";
 
 // Un cliente nuevo por render: usa la sesión del usuario (cookies), así la RLS filtra lo que ve.
 export async function createClient() {
@@ -55,4 +56,12 @@ export async function exigirSocio() {
   if (!u) redirect("/login");
   if (!esSocio(u)) redirect(primeraRuta(u));
   return u;
+}
+
+// Sociedad de una pantalla: la de la tienda elegida o, sin elegir, la de la primera tienda que la persona ve. Si no ve
+// ninguna queda vacía: nunca se pone por defecto el nombre de otra sociedad (son independientes; dueño, 28-dic-2026).
+export async function sociedadEnPantalla(supabase: Awaited<ReturnType<typeof createClient>>, cuenta: string): Promise<string> {
+  const { data } = await supabase.from("effi_accounts").select("slug, sociedad").eq("tipo", "tienda");
+  const ts = [...(data ?? [])].sort((a, b) => ordenCuenta(a.slug as string) - ordenCuenta(b.slug as string));
+  return ((ts.find((t) => t.slug === cuenta) ?? ts[0])?.sociedad as string | undefined) ?? "";
 }
