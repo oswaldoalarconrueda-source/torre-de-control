@@ -156,6 +156,9 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   const calculos = await Promise.all(periodos.map(calcular));
   const actual = calculos.find((x) => x.per.id === periodo.id)!;
   const { trm, filas, tot, factorProv, socios } = actual;
+  // Un país sin movimiento en el período no sale en la lista (dueño, 30-dic-2026). Si falló el cálculo sí sale, para que se note.
+  const conMovimiento = filas.filter((f) => f.valor !== null || f.error);
+  const visiblesPeriodo = conMovimiento.length ? conMovimiento : filas;
   const divPeriodo = actual.divs;
   // Saldo acumulado de cada socio hasta el período elegido (incluido) y en total.
   const nombresSocios = [...new Set(periodos.flatMap((p) => p.reparto.map((s) => s.socio)))];
@@ -198,7 +201,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             <tr><th className="text-left">País</th>{COLUMNAS.map((d) => <th key={d} className="text-right">{NOMBRE_COLUMNA[d]}</th>)}</tr>
           </thead>
           <tbody>
-            {filas.map((f) => (
+            {visiblesPeriodo.map((f) => (
               <tr key={f.c}>
                 <td className="whitespace-nowrap">
                   {f.info.bandera} {f.info.nombre}
