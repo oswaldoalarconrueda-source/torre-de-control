@@ -7,7 +7,8 @@ import { Panel, TablaScroll, Vacio } from "@/components/ui";
 
 // 📈 Utilidad (pedido del dueño, 25-dic-2026): la misma estructura del proyecto anterior para sacar las utilidades y lo que
 // se reparten los socios. La moneda principal es el peso colombiano (dueño, 27-dic-2026; antes era el quetzal): reparto, saldos
-// y acumulados van en pesos. Por período: utilidad de cada país en pesos, dólares y quetzales (la moneda propia en negrita, las
+// y acumulados van en pesos. Por período: utilidad de cada país en pesos, dólares, quetzales y la moneda de cada país con movimiento
+// (lempiras, pesos dominicanos, colones; dueño, 30-dic-2026). La moneda propia va en negrita y las
 // demás convertidas con la TRM del período), se reparte el 100 % (sin provisión desde el 27-dic-2026; provision_pct
 // queda en 0 y sus renglones solo salen si algún período la usa), cuentas T por socio (le corresponde / retirado / saldo) y los dividendos pagados con su plataforma.
 // Un período cerrado guarda su base congelada (no cambia aunque los datos se corrijan; la diferencia sale como alerta);
@@ -31,8 +32,13 @@ const plata = (v: number, div: string) => {
   return `${v < 0 ? "−" : ""}${SIMBOLO[div] ?? div} ${n}`;
 };
 const NOMBRE_MONEDA: Record<string, string> = { GTQ: "quetzales", COP: "pesos colombianos", USD: "dólares" };
-const NOMBRE_COLUMNA = { COP: "Pesos (COP)", USD: "Dólares (USD)", GTQ: "Quetzales (GTQ)" } as const;
-const COLUMNAS = ["COP", "USD", "GTQ"] as const;
+const NOMBRE_COLUMNA: Record<string, string> = { COP: "Pesos (COP)", USD: "Dólares (USD)", GTQ: "Quetzales (GTQ)", HNL: "Lempiras (HNL)", DOP: "Pesos dominicanos (DOP)", CRC: "Colones (CRC)" };
+/** Siempre salen estas tres; se suman las monedas propias de los países que tuvieron movimiento en el período. */
+const BASE_COLUMNAS = ["COP", "USD", "GTQ"];
+const MONEDAS = [...BASE_COLUMNAS, "HNL", "DOP", "CRC"];
+// La nómina y casi todas las aplicaciones se cargan en un solo país por sociedad, así que lo que falta se mira en la sociedad
+// completa, no país por país. Valka no tiene nómina desde el 16-ago-2026.
+const SIN_NOMINA_DESDE: Record<string, string> = { Valka: "2026-08-16" };
 /** Moneda principal: en ella se reparte, se lleva el saldo de cada socio y se acumula. */
 const PRINCIPAL = "COP" as const;
 // Regla del dueño (27-dic-2026): él paga la pauta con sus tarjetas y el banco le cobra el 4x1000 al sacar esa plata. La sociedad
@@ -71,7 +77,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
     <header className="mb-5">
       <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">📈 Utilidad</h1>
       <p className="text-sm text-muted mt-1.5">
-        Reparto entre socios · moneda principal: peso colombiano. Utilidad de cada país en pesos, dólares y quetzales (la moneda propia en negrita; las demás son un
+        Reparto entre socios · moneda principal: peso colombiano. Utilidad de cada país en su moneda, en pesos, en dólares y en quetzales (la moneda propia en negrita; las demás son un
         supuesto con la TRM del período). Se reparte el 100 %: cuentas T por socio con lo que le corresponde, lo que ya retiró y el saldo.
       </p>
     </header>
@@ -114,12 +120,12 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       const info = infoCuenta(c);
       const k = vivos[i].data;
       const valor = Number(k?.utilidad_neta ?? 0) || null;
-      const g = k?.gastos;
-      return {
-        c, info, valor, error: vivos[i].error,
-        faltaGastos: valor !== null && g ? [!g.admin.total && "administrativos", !g.operativo.total && "operativos", !g.apps.total && "aplicaciones"].filter(Boolean) as string[] : [],
-      };
+      return { c, info, valor, error: vivos[i].error };
     });
+    const hayGasto = (tipo: "admin" | "operativo" | "apps") => vivos.some((v) => Number(v.data?.gastos[tipo].total ?? 0) !== 0);
+    const nominaAplica = !(SIN_NOMINA_DESDE[per.sociedad] && per.desde >= SIN_NOMINA_DESDE[per.sociedad]);
+    const faltaGastos = filas.some((f) => f.valor !== null) && !filas.some((f) => f.error)
+      ? [nominaAplica && !hayGasto("admin") && "nómina", !hayGasto("operativo") && "gastos operativos", !hayGasto("apps") && "aplicaciones"].filter(Boolean) as string[] : [];
     const conValor = filas.filter((f) => f.valor !== null);
     const pautaCop = (pautaR.data ?? []).reduce((x, g) => x + Number(g.monto_cop), 0);
     const gmfCop = Math.round(pautaCop * GMF_PAUTA);
@@ -139,8 +145,8 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       return { concepto, nota: xs[0].nota as string | null, tarjetas: [...new Set(xs.map((x) => String(x.tarjeta)))], cobros: xs.reduce((a, x) => a + Number(x.cobros), 0), cop: xs.reduce((a, x) => a + Number(x.monto), 0) };
     });
     const costosPautaCop = gmfCop + gmfAppsCop + extras.reduce((a, x) => a + x.cop, 0);
-    const gmf = Object.fromEntries(COLUMNAS.map((d) => [d, convertir(gmfCop, "COP", d)])) as Record<string, number>;
-    const tot = Object.fromEntries(COLUMNAS.map((d) => [d, conValor.reduce((x, f) => x + convertir(f.valor!, f.info.divisa, d), 0) - (costosPautaCop ? convertir(costosPautaCop, "COP", d) : 0)])) as Record<string, number>;
+    const gmf = Object.fromEntries(MONEDAS.map((d) => [d, convertir(gmfCop, "COP", d)])) as Record<string, number>;
+    const tot = Object.fromEntries(MONEDAS.map((d) => [d, conValor.reduce((x, f) => x + convertir(f.valor!, f.info.divisa, d), 0) - (costosPautaCop ? convertir(costosPautaCop, "COP", d) : 0)])) as Record<string, number>;
     const factorProv = per.provision_pct / 100;
     // Cuentas T por socio, en la moneda principal.
     const divs = dividendos.filter((d) => d.periodo_id === per.id);
@@ -151,7 +157,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       const corresponde = aRepartir * (Number(s.pct) / 100);
       return { ...s, pagos, retirado, corresponde, saldo: corresponde - retirado };
     });
-    return { per, trm, convertir, filas, tot, pautaCop, gmfCop, gmf, appsCop, gmfAppsCop, recargos, extras, factorProv, divs, aRepartir, socios, pagado: divs.reduce((x, d) => x + retiroCop(d), 0) };
+    return { per, trm, convertir, filas, faltaGastos, tot, pautaCop, gmfCop, gmf, appsCop, gmfAppsCop, recargos, extras, factorProv, divs, aRepartir, socios, pagado: divs.reduce((x, d) => x + retiroCop(d), 0) };
   };
   const calculos = await Promise.all(periodos.map(calcular));
   const actual = calculos.find((x) => x.per.id === periodo.id)!;
@@ -159,6 +165,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   // Un país sin movimiento en el período no sale en la lista (dueño, 30-dic-2026). Si falló el cálculo sí sale, para que se note.
   const conMovimiento = filas.filter((f) => f.valor !== null || f.error);
   const visiblesPeriodo = conMovimiento.length ? conMovimiento : filas;
+  const columnas = MONEDAS.filter((d) => BASE_COLUMNAS.includes(d) || filas.some((f) => f.valor !== null && f.info.divisa === d));
   const divPeriodo = actual.divs;
   // Saldo acumulado de cada socio hasta el período elegido (incluido) y en total.
   const nombresSocios = [...new Set(periodos.flatMap((p) => p.reparto.map((s) => s.socio)))];
@@ -175,7 +182,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   const celda = (v: number, div: string, propia: boolean) => (
     <td key={div} className={`num whitespace-nowrap ${propia ? "font-semibold" : "text-muted"}`}>{propia ? "" : "≈ "}{plata(v, div)}</td>
   );
-  const trmTexto = `US$1 = $ ${trm.usd_cop.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} COP · US$1 = Q ${trm.usd_gtq.toLocaleString("es-CO", { maximumFractionDigits: 4 })}${trm.usd_crc && cuentas.includes("TIENDA_CR") ? ` · US$1 = ₡ ${trm.usd_crc.toLocaleString("es-CO", { maximumFractionDigits: 2 })}` : ""}`;
+  const trmTexto = `US$1 = $ ${trm.usd_cop.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} COP · US$1 = Q ${trm.usd_gtq.toLocaleString("es-CO", { maximumFractionDigits: 4 })}${([["HNL", trm.usd_hnl], ["DOP", trm.usd_dop], ["CRC", trm.usd_crc]] as const).filter(([d, v]) => v && columnas.includes(d)).map(([d, v]) => ` · US$1 = ${SIMBOLO[d]} ${v.toLocaleString("es-CO", { maximumFractionDigits: 2 })}`).join("")}`;
 
   return (
     <>
@@ -192,25 +199,25 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
       </div>
 
       <Panel
-        titulo={`${periodo.nombre} — utilidad por país en tres monedas`}
+        titulo={`${periodo.nombre} — utilidad por país`}
         detalle={periodo.cerrado ? "Período ya repartido: se recalcula en vivo con el Centro de Control; lo que se retiró de más o de menos queda en el saldo acumulado de cada socio." : `Período abierto: se recalcula en vivo cada vez que entran guías y movimientos${periodo.hasta > hoy ? ` (corte a hoy, ${fecha(hoy)})` : ""}.`}
         className="mb-3"
       >
         <TablaScroll>
           <thead>
-            <tr><th className="text-left">País</th>{COLUMNAS.map((d) => <th key={d} className="text-right">{NOMBRE_COLUMNA[d]}</th>)}</tr>
+            <tr><th className="text-left">País</th>{columnas.map((d) => <th key={d} className="text-right">{NOMBRE_COLUMNA[d]}</th>)}</tr>
           </thead>
           <tbody>
             {visiblesPeriodo.map((f) => (
               <tr key={f.c}>
                 <td className="whitespace-nowrap">
                   {f.info.bandera} {f.info.nombre}
-                  {f.valor !== null && !COLUMNAS.includes(f.info.divisa as (typeof COLUMNAS)[number]) && <span className="sm:ml-1.5 max-sm:block text-xs font-semibold">({plata(f.valor, f.info.divisa)})</span>}
+                  {f.valor !== null && !BASE_COLUMNAS.includes(f.info.divisa) && <span className="sm:hidden block text-xs font-semibold">({plata(f.valor, f.info.divisa)})</span>}
                   {f.valor === null && <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">sin ventas en el período</span>}
                 </td>
                 {f.valor === null
-                  ? COLUMNAS.map((d) => <td key={d} className="num text-muted">—</td>)
-                  : COLUMNAS.map((d) => celda(actual.convertir(f.valor!, f.info.divisa, d), d, f.info.divisa === d))}
+                  ? columnas.map((d) => <td key={d} className="num text-muted">—</td>)
+                  : columnas.map((d) => celda(actual.convertir(f.valor!, f.info.divisa, d), d, f.info.divisa === d))}
               </tr>
             ))}
             {actual.gmfCop > 0 && (
@@ -219,7 +226,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   <Link href={`/pagos-publicidad?p=${periodo.desde.slice(5, 7) === "07" ? "jul-ago" : periodo.desde.slice(0, 7)}`} className="underline-offset-2 hover:underline">4x1000 de la pauta</Link>
                   <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">0,4 % de {plata(actual.pautaCop, "COP")} COP; lo cubre la sociedad</span>
                 </td>
-                {COLUMNAS.map((d) => celda(-actual.gmf[d], d, d === "COP"))}
+                {columnas.map((d) => celda(-actual.gmf[d], d, d === "COP"))}
               </tr>
             )}
             {actual.gmfAppsCop > 0 && (
@@ -228,7 +235,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   4x1000 de las aplicaciones
                   <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">0,4 % de {plata(actual.appsCop, "COP")} COP; lo cubre la sociedad</span>
                 </td>
-                {COLUMNAS.map((d) => celda(-actual.convertir(actual.gmfAppsCop, "COP", d), d, d === "COP"))}
+                {columnas.map((d) => celda(-actual.convertir(actual.gmfAppsCop, "COP", d), d, d === "COP"))}
               </tr>
             )}
             {actual.extras.map((x) => (
@@ -237,20 +244,20 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   <Link href={`/pagos-publicidad?p=${periodo.desde.slice(5, 7) === "07" ? "jul-ago" : periodo.desde.slice(0, 7)}`} className="underline-offset-2 hover:underline">{x.concepto}</Link>
                   <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">{x.tarjetas.map((t) => `····${t}`).join(" y ")}, {x.cobros} {x.cobros === 1 ? "cobro" : "cobros"}{x.nota ? `; ${x.nota}` : ""}</span>
                 </td>
-                {COLUMNAS.map((d) => celda(-actual.convertir(x.cop, "COP", d), d, d === "COP"))}
+                {columnas.map((d) => celda(-actual.convertir(x.cop, "COP", d), d, d === "COP"))}
               </tr>
             ))}
             <tr className="font-semibold border-t border-line">
               <td className="max-sm:whitespace-normal max-sm:max-w-40">Utilidad total (100 %)</td>
-              {COLUMNAS.map((d) => <td key={d} className="num whitespace-nowrap">≈ {plata(tot[d], d)}</td>)}
+              {columnas.map((d) => <td key={d} className="num whitespace-nowrap">≈ {plata(tot[d], d)}</td>)}
             </tr>
             {periodo.provision_pct > 0 && <tr className="text-muted">
               <td>Provisión {periodo.provision_pct} % — imprevistos (no se reparte)</td>
-              {COLUMNAS.map((d) => <td key={d} className="num whitespace-nowrap">{plata(-tot[d] * factorProv, d)}</td>)}
+              {columnas.map((d) => <td key={d} className="num whitespace-nowrap">{plata(-tot[d] * factorProv, d)}</td>)}
             </tr>}
             <tr className="font-semibold">
               <td>A repartir ({100 - periodo.provision_pct} %)</td>
-              {COLUMNAS.map((d) => <td key={d} className="num whitespace-nowrap text-green">≈ {plata(tot[d] * (1 - factorProv), d)}</td>)}
+              {columnas.map((d) => <td key={d} className="num whitespace-nowrap text-green">≈ {plata(tot[d] * (1 - factorProv), d)}</td>)}
             </tr>
           </tbody>
         </TablaScroll>
@@ -264,9 +271,9 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
           </p>
         )}
         {filas.some((f) => f.error) && <p className="text-xs text-red mt-2">No se pudo calcular: {filas.filter((f) => f.error).map((f) => f.info.nombre).join(", ")}.</p>}
-        {filas.some((f) => f.faltaGastos.length) && (
+        {actual.faltaGastos.length > 0 && (
           <p className="text-xs text-amber mt-2">
-            Gastos sin cargar en este período — {filas.filter((f) => f.faltaGastos.length).map((f) => `${f.info.bandera} ${f.info.nombre}: ${f.faltaGastos.join(", ")}`).join(" · ")}. Donde falta, la utilidad está sobreestimada.
+            En este período todavía no se ha cargado: {actual.faltaGastos.join(", ")}. Cuando se cargue, la utilidad va a bajar.
           </p>
         )}
       </Panel>
