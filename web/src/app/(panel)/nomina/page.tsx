@@ -30,6 +30,10 @@ type Pago = {
   beneficiario: string | null; banco_destino: string | null; detalle: string | null; confirmado: boolean; categoria: string;
   valor_recibido: number | null; divisa_recibida: string | null;
 };
+type Parte = {
+  id: number; cuenta: string; persona: string; fecha: string; valor: number; moneda: string; valor_cop: number | null;
+  plataforma: string; solicitud: number | null; detalle: string | null;
+};
 type FilaM = Fila & { mes: string };
 type Fila = { linea?: Linea & { persona: string; quincena: string }; pago?: Pago; extra?: Pago[]; estado: "cuadra" | "otra" | "otra_categoria" | "diferencia" | "sin_pago" | "sin_pyg" };
 
@@ -126,14 +130,28 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
   const desde = sigMes(sel[0], -1);
   const rango: string[] = [];
   for (let m = desde; m <= mes; m = sigMes(m)) rango.push(m);
-  const [{ data: gm, error }, { data: pg }] = await Promise.all([
+  const [{ data: gm, error }, { data: pg }, { data: np }] = await Promise.all([
     supabase.from("app_gastos_mensuales").select("cuenta, mes, concepto, monto").eq("tipo", "admin").in("cuenta", cuentas)
       .gte("mes", `${desde}-01`).lte("mes", `${mes}-01`),
     supabase.from("app_wallet_retiros").select("cuenta, solicitud, fecha, valor, moneda, valor_cop, beneficiario, banco_destino, detalle, confirmado, categoria, valor_recibido, divisa_recibida")
       .eq("sociedad", sociedad).or("categoria.eq.Nómina,beneficiario.not.is.null").gte("fecha", `${desde}-01`).lte("fecha", `${sigMes(mes)}-05`).order("fecha"),
+    supabase.from("app_nomina_pagos").select("id, cuenta, persona, fecha, valor, moneda, valor_cop, plataforma, solicitud, detalle")
+      .eq("sociedad", sociedad).gte("fecha", `${desde}-01`).lte("fecha", `${sigMes(mes)}-05`).order("fecha").order("id"),
   ]);
   const lineas = ((gm ?? []) as Linea[]).map((l) => ({ ...l, monto: Number(l.monto) }));
-  const pagos = ((pg ?? []) as Pago[]).map((p) => ({ ...p, valor: Number(p.valor) }));
+  // Un retiro que pagó a varias personas entra partido por persona (app_nomina_pagos) y no completo a nombre de quien lo recibió.
+  const partes = (np ?? []) as Parte[];
+  const partidos = new Set(partes.filter((x) => x.solicitud != null).map((x) => `${x.cuenta}-${x.solicitud}`));
+  const pagos: Pago[] = [
+    // En A un clic los retiros llegan a la cuenta de un socio, que no es empleado: mientras no se repartan, salen sin su nombre.
+    ...((pg ?? []) as Pago[]).filter((p) => !partidos.has(`${p.cuenta}-${p.solicitud}`))
+      .map((p) => (sociedad === "A un clic" ? { ...p, beneficiario: "Por repartir entre empleados", banco_destino: null } : p)),
+    ...partes.map((x): Pago => ({
+      cuenta: x.cuenta, solicitud: -x.id, fecha: x.fecha, valor: x.valor, moneda: x.moneda, valor_cop: x.valor_cop, beneficiario: x.persona,
+      banco_destino: null, detalle: [x.plataforma, x.detalle].filter(Boolean).join(" · "), confirmado: true, categoria: "Nómina",
+      valor_recibido: null, divisa_recibida: null,
+    })),
+  ].map((p) => ({ ...p, valor: Number(p.valor) }));
   const porMes = cruzar(lineas, pagos, rango);
   const filas: FilaM[] = sel.flatMap((m) => (porMes.get(m) ?? []).map((x) => ({ ...x, mes: m })))
     .map((x) => (x.estado === "otra" || x.estado === "otra_categoria") && x.pago?.confirmado ? { ...x, estado: "cuadra" as const } : x);
@@ -164,6 +182,7 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
   const finDe = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
   const nombreQ = (x: FilaM, conAño = false) => {
     const o = ordenQ(x), m = corto(x.mes).toLowerCase(), a = conAño ? ` ${x.mes.slice(0, 4)}` : "";
+    if (/\(prima\)/i.test(x.linea?.persona ?? "")) return `Prima ${m}${a}`;
     return o === 3 ? `Mes completo ${MESES[Number(x.mes.slice(5, 7)) - 1].toLowerCase()}${a}` : o === 1 ? `1–15 ${m}${a}` : `16–${finDe(x.mes)} ${m}${a}`;
   };
   const tituloColumna = (c: string) => !unMes ? `${MESES[Number(c.slice(5, 7)) - 1]}${años.length > 1 ? ` ${c.slice(0, 4)}` : ""}`
