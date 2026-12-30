@@ -130,13 +130,14 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
   const desde = sigMes(sel[0], -1);
   const rango: string[] = [];
   for (let m = desde; m <= mes; m = sigMes(m)) rango.push(m);
-  const [{ data: gm, error }, { data: pg }, { data: np }] = await Promise.all([
+  const [{ data: gm, error }, { data: pg }, { data: np }, { data: od }] = await Promise.all([
     supabase.from("app_gastos_mensuales").select("cuenta, mes, concepto, monto").eq("tipo", "admin").in("cuenta", cuentas)
       .gte("mes", `${desde}-01`).lte("mes", `${mes}-01`),
     supabase.from("app_wallet_retiros").select("cuenta, solicitud, fecha, valor, moneda, valor_cop, beneficiario, banco_destino, detalle, confirmado, categoria, valor_recibido, divisa_recibida")
       .eq("sociedad", sociedad).or("categoria.eq.Nómina,beneficiario.not.is.null").gte("fecha", `${desde}-01`).lte("fecha", `${sigMes(mes)}-05`).order("fecha"),
     supabase.from("app_nomina_pagos").select("id, cuenta, persona, fecha, valor, moneda, valor_cop, plataforma, solicitud, detalle")
       .eq("sociedad", sociedad).gte("fecha", `${desde}-01`).lte("fecha", `${sigMes(mes)}-05`).order("fecha").order("id"),
+    supabase.from("app_nomina_orden").select("persona, orden").eq("sociedad", sociedad),
   ]);
   const lineas = ((gm ?? []) as Linea[]).map((l) => ({ ...l, monto: Number(l.monto) }));
   // Un retiro que pagó a varias personas entra partido por persona (app_nomina_pagos) y no completo a nombre de quien lo recibió.
@@ -192,6 +193,9 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
   type Persona = { clave: string; bandera: string; persona: string; beneficiario: string | null; banco: string | null; celdas: Record<string, FilaM[]>;
     items: FilaM[]; pyg: [string, number][]; salio: [string, number][]; recibio: [string, number][] };
   const grupos = new Map<string, Persona>();
+  // El dueño puede fijar el orden de los empleados (app_nomina_orden); los demás van después, por nombre.
+  const orden = new Map((od ?? []).map((x) => [sinTilde(x.persona), Number(x.orden)]));
+  const puesto = (g: Persona) => orden.get(sinTilde(g.persona)) ?? 999;
   const nuevo = (clave: string, bandera: string, persona: string): Persona =>
     ({ clave, bandera, persona, beneficiario: null, banco: null, celdas: {}, items: [], pyg: [], salio: [], recibio: [] });
   for (const x of filas.filter((y) => y.linea)) {
@@ -222,7 +226,7 @@ export default async function NominaPage({ searchParams }: PageProps<"/nomina">)
     g.salio = Object.entries(suma(ps, (p) => p.moneda, (p) => p.valor));
     g.recibio = Object.entries(suma(ps.filter((p) => recibido(p)), (p) => recibido(p)![1], (p) => recibido(p)![0]));
     return g;
-  }).sort((a, b) => a.persona.localeCompare(b.persona));
+  }).sort((a, b) => puesto(a) - puesto(b) || a.persona.localeCompare(b.persona));
   const elegido = pSel ? personas.find((r) => r.clave === pSel) : undefined;
   const chip = (activo: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${activo ? "border-text bg-text text-bg" : "border-line text-muted hover:text-text"}`;
   const listaMonedas = (xs: [string, number][]) => xs.map(([mo, v]) => enMoneda(v, mo)).join(" + ");
