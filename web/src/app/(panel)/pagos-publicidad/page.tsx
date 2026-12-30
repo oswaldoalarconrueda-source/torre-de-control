@@ -36,8 +36,9 @@ const colorTarjeta = (t: string) => COLORES_TARJETA[((Number(t) * 2) % 134) % 9]
 const GRADIENTE: CSSProperties = { background: "linear-gradient(90deg, #f0a35e, #8a94a8 50%, #4a8bf0)" };
 
 // Períodos: los mismos de Utilidad (julio + agosto juntos, luego mes a mes).
-function periodos(hoy: string) {
-  const out = [{ id: "jul-ago", nombre: "Julio + Agosto", desde: "2026-07-01", hasta: "2026-08-31" }];
+// A un clic empezó el 1 de agosto: su primer período es solo agosto.
+function periodos(hoy: string, sociedad: string) {
+  const out = [sociedad === "A un clic" ? { id: "jul-ago", nombre: "Agosto", desde: "2026-08-01", hasta: "2026-08-31" } : { id: "jul-ago", nombre: "Julio + Agosto", desde: "2026-07-01", hasta: "2026-08-31" }];
   for (let m = 9; m <= 12; m++) {
     const mm = String(m).padStart(2, "0");
     const desde = `2026-${mm}-01`;
@@ -92,7 +93,7 @@ export default async function PagosPublicidadPage({ searchParams }: PageProps<"/
   const mirandoTodas = esDueno && sociedadesVisibles.length > 1;
   const tiendas = (cuentasData ?? []).filter((c) => c.sociedad === sociedad).map((c) => c.slug as string);
 
-  const pers = periodos(hoy);
+  const pers = periodos(hoy, sociedad);
   const per = pers.find((p) => p.id === sp.p) ?? pers[0];
   const hastaReal = per.hasta > hoy ? hoy : per.hasta;
   const url = (o: { s?: string; p?: string }) => `?s=${encodeURIComponent(o.s ?? sociedad)}&p=${o.p ?? per.id}`;
@@ -144,7 +145,8 @@ export default async function PagosPublicidadPage({ searchParams }: PageProps<"/
   const porTarjeta = tarjetasPagadas.map((t) => {
     const r = resumenTarjeta(pagos, t);
     const sinPago = extracto.filter((e) => e.tarjeta === t && !e.sociedad);
-    return { ...r, conExtracto: extracto.some((e) => e.tarjeta === t), sinPago: sinPago.reduce((a, e) => a + e.cobros, 0), sinPagoMonto: sinPago.reduce((a, e) => a + aCop(e, e.monto), 0) };
+    return { ...r, conExtracto: r.extracto > 0 || extracto.some((e) => e.tarjeta === t), // el extracto solo lo lee el dueño: a un socio se lo dicen sus pagos
+      sinPago: sinPago.reduce((a, e) => a + e.cobros, 0), sinPagoMonto: sinPago.reduce((a, e) => a + aCop(e, e.monto), 0) };
   }).sort((a, b) => b.total - a.total);
 
   // Recargo de la tarjeta sobre cada compra de Meta (Davivienda, 2 %): va aparte de la pauta y lo cubre la sociedad.

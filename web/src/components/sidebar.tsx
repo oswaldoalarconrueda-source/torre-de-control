@@ -210,6 +210,9 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     return !it.modulo || tieneModulo(acceso, it.modulo);
   };
 
+  // En A un clic la otra plataforma va con su nombre; «Others» es solo de Joalix.
+  const rotulo = (t: string) => (sociedad === "A un clic" ? t.replace("Others", "Dropi") : t);
+
   const item = (it: ItemMenu, sangria: boolean | "doble" = false) => {
     if (!visible(it)) return null;
     const activo = path === it.href || path.startsWith(`${it.href}/`);
@@ -226,7 +229,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
       >
         <Icono href={it.href} />
         <span className="min-w-0 flex-1 leading-snug">
-          {it.href === "/agente" ? agente : it.label}
+          {it.href === "/agente" ? agente : rotulo(it.label)}
           {/* «Effi» en letra cursiva, como en sus redes (pedido del dueño, 24-nov-2026). */}
           {it.href === "/oficina" && !demo && <span className="ml-1 text-[17px] leading-none" style={{ fontFamily: "'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive" }}>Effi</span>}
         </span>

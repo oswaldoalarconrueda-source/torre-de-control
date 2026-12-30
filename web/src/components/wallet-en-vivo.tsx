@@ -241,7 +241,7 @@ export function WalletEnVivo({ dropi = true, dueno = false }: { dropi?: boolean;
       )}
       <p className="text-[11px] text-muted">
         El saldo es la suma de todos los movimientos de la wallet desde su primer día, como lo calcula Effi: un movimiento anulado y su reversión se cancelan entre sí. Se actualiza cada minuto con Effi y esta pantalla consulta cada 15 segundos.
-        {conDropi.size > 0 && " Las tarjetas de Others muestran el saldo del último historial de cartera cargado: se ponen al día cada vez que se carga la cartera."}
+        {conDropi.size > 0 && ` Las tarjetas de ${[...conDropi].every((c) => infoCuenta(c).sociedad === "A un clic") ? "Dropi" : "Others"} muestran el saldo del último historial de cartera cargado: se ponen al día cada vez que se carga la cartera.`}
       </p>
     </div>
   );

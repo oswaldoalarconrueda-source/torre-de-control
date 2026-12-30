@@ -1,6 +1,6 @@
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { NOMBRE_TIPO, type TipoCarga } from "@/lib/cargas";
-import { entero, fechaHora } from "@/lib/formato";
+import { entero, fechaHora, nombrePlataforma } from "@/lib/formato";
 import { infoCuenta, nombreConSociedad, ordenCuenta } from "@/lib/paises";
 import { Panel, TablaScroll, Vacio } from "@/components/ui";
 import { Cargador } from "@/components/cargador";
@@ -54,7 +54,7 @@ export default async function CargasPage() {
               {filasEstado.map((e) => (
                 <tr key={`${e.cuenta}-${e.fuente}`}>
                   <td>{nombreConSociedad(e.cuenta)}</td>
-                  <td>{/^(Órdenes|Historial de cartera)/.test(e.fuente) ? `Others · ${e.fuente}` : e.fuente}</td>
+                  <td>{/^(Órdenes|Historial de cartera)/.test(e.fuente) ? `${nombrePlataforma("Dropi", e.cuenta)} · ${e.fuente}` : e.fuente}</td>
                   <td className="text-right num">{entero(e.filas)}</td>
                   <td className="text-muted font-mono text-xs">{e.desde ?? "—"}</td>
                   <td className="font-mono text-xs">{e.hasta ?? "—"}</td>
@@ -75,7 +75,7 @@ export default async function CargasPage() {
                 return (
                   <tr key={c.id}>
                     <td className="text-muted whitespace-nowrap">{fechaHora(c.creado_en)}</td>
-                    <td className="whitespace-nowrap">{NOMBRE_TIPO[c.tipo as TipoCarga] ?? c.tipo}</td>
+                    <td className="whitespace-nowrap">{(NOMBRE_TIPO[c.tipo as TipoCarga] ?? String(c.tipo)).replace("Others", nombrePlataforma("Dropi", c.cuenta ?? undefined))}</td>
                     <td>{c.cuenta ? nombreConSociedad(c.cuenta) : "Varias"}</td>
                     <td className="max-w-[18rem] truncate" title={c.archivo}>{c.archivo}</td>
                     <td className="text-right num">{entero(c.filas)}</td>

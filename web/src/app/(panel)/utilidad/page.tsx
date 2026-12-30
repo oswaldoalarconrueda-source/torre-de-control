@@ -71,7 +71,10 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
     supabase.from("app_pub_extras").select("tarjeta, mes, concepto, nota, cobros, monto").eq("sociedad", sociedad ?? "-").order("mes"),
   ]);
   const periodos = ((perData ?? []) as Periodo[]).map((p) => ({ ...p, provision_pct: Number(p.provision_pct) }));
-  const dividendos = ((divData ?? []) as Dividendo[]).map((d) => ({ ...d, monto: Number(d.monto) }));
+  // El «4x1000 a favor» va siempre de último en su período (dueño, 30-dic-2026).
+  const alFinal = (d: Dividendo) => Number(d.concepto === "4x1000 a favor");
+  const dividendos = ((divData ?? []) as Dividendo[]).map((d) => ({ ...d, monto: Number(d.monto) }))
+    .sort((a, b) => alFinal(a) - alFinal(b) || a.fecha.localeCompare(b.fecha) || a.id - b.id);
 
   const encabezado = (
     <header className="mb-5">
@@ -90,8 +93,18 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   // Todos los períodos se calculan en vivo con el PyG del Centro de Control (kpi_utilidad), también los ya repartidos
   // (decisión del dueño, 25-dic-2026: julio + agosto con el cálculo nuevo, no con la base del proyecto anterior). Lo que
   // se retiró de más o de menos en cada reparto no se corrige: se va acumulando en el saldo de cada socio.
-  const { data: trmData } = await supabase.from("app_trm_dia").select("fecha, usd_cop, usd_gtq, usd_crc, usd_hnl, usd_dop")
-    .gte("fecha", periodos[0].desde).lte("fecha", hoy);
+  const [{ data: trmData }, { data: cierreData }] = await Promise.all([
+    supabase.from("app_trm_dia").select("fecha, usd_cop, usd_gtq, usd_crc, usd_hnl, usd_dop").gte("fecha", periodos[0].desde).lte("fecha", hoy),
+    // Pedidos despachados y pedidos ya terminados en plata, por mes (dueño, 30-dic-2026).
+    supabase.rpc("utilidad_cierre", { p_cuentas: cuentas, p_desde: periodos[0].desde, p_hasta: hoy }),
+  ]);
+  const cierreMes = Object.entries((cierreData as Record<string, { total: number; cerrados: number }> | null) ?? {});
+  // Hacia abajo y con dos decimales: solo dice 100 % cuando de verdad no falta ningún pedido.
+  const cierrePct = (desde: string, hasta: string) => {
+    const xs = cierreMes.filter(([m]) => m >= desde.slice(0, 7) && m <= hasta.slice(0, 7)).map(([, v]) => v);
+    const total = xs.reduce((a, x) => a + x.total, 0);
+    return total ? Math.floor((xs.reduce((a, x) => a + x.cerrados, 0) * 10000) / total) / 100 : null;
+  };
   // Los retiros en otra moneda pasan a pesos con la tasa del día en que salieron (decisión del dueño, 27-dic-2026), no con
   // el promedio del período. Salen de wallets en su propia moneda, así que Effi no les aplica ninguna tasa de cambio.
   const tasaDelDia = (f: string, div: string) => {
@@ -366,6 +379,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             <tr>
               <th className="text-left">Período</th><th className="text-right">A repartir</th>
               {nombresSocios.map((n) => <th key={n} className="text-right">{n}<br /><span className="font-normal">le corresponde / retirado</span></th>)}
+              <th className="text-right">Mes<br /><span className="font-normal">cerrado</span></th>
             </tr>
           </thead>
           <tbody>
@@ -377,21 +391,36 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   const so = x.socios.find((s) => s.socio === n);
                   return <td key={n} className="num whitespace-nowrap">{so ? <>{plata(so.corresponde, PRINCIPAL)} <span className="text-muted">/ {so.retirado ? plata(so.retirado, PRINCIPAL) : "—"}</span></> : "—"}</td>;
                 })}
+                <Cierre pct={cierrePct(x.per.desde, x.per.hasta)} enCurso={x.per.hasta >= hoy} />
               </tr>
             ))}
             <tr className="font-semibold border-t border-line">
               <td>Total</td>
               <td className="num whitespace-nowrap">{plata(calculos.reduce((a, x) => a + x.aRepartir, 0), PRINCIPAL)}</td>
               {nombresSocios.map((n) => <td key={n} className="num whitespace-nowrap">{plata(acumTotal[n].corresponde, PRINCIPAL)} <span className="text-muted">/ {plata(acumTotal[n].retirado, PRINCIPAL)}</span></td>)}
+              <Cierre pct={cierrePct(periodos[0].desde, hoy)} />
             </tr>
             <tr className="font-semibold">
               <td colSpan={2}>Saldo acumulado por retirar</td>
               {nombresSocios.map((n) => <td key={n} className={`num whitespace-nowrap ${acumTotal[n].saldo < -0.5 ? "text-red" : "text-green"}`}>{plata(acumTotal[n].saldo, PRINCIPAL)}</td>)}
+              <td />
             </tr>
           </tbody>
         </TablaScroll>
-        <p className="text-xs text-muted mt-3">Total dividendos pagados: {plata(totalPagado, PRINCIPAL)}. Los períodos abiertos son un estimado en vivo: cambian cuando entran guías, movimientos y gastos.</p>
+        <p className="text-xs text-muted mt-3">Total dividendos pagados: {plata(totalPagado, PRINCIPAL)}. Los períodos abiertos son un estimado en vivo: cambian cuando entran guías, movimientos y gastos. «Mes cerrado» es la parte de los pedidos despachados que ya terminó en plata: entregados y pagados, o devueltos con el flete ya descontado.</p>
       </Panel>
     </>
+  );
+}
+
+/** Qué parte de los pedidos del período ya está cerrada. */
+function Cierre({ pct, enCurso }: { pct: number | null; enCurso?: boolean }) {
+  if (pct === null) return <td className="num">—</td>;
+  const lleno = pct >= 95;
+  return (
+    <td className="num whitespace-nowrap">
+      <span className={`font-semibold ${lleno ? "text-green" : "text-amber"}`}>{pct.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %</span>
+      {enCurso && <span className="block text-xs font-normal text-muted">mes en curso</span>}
+    </td>
   );
 }
