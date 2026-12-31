@@ -312,7 +312,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
               </div>
             </div>
             <div className="flex justify-between gap-3 border-t border-line pt-2 mt-1 text-sm font-semibold">
-              <span>{s.saldo > 0.5 ? "Saldo por retirar" : s.saldo < -0.5 ? (s.corresponde < 0 ? (s.retirado ? "Retiros + su parte de la pérdida" : "Su parte de la pérdida") : "Retirado de más") : "Saldo"}</span>
+              <span>{s.saldo > 0.5 ? "Saldo por retirar" : s.saldo < -0.5 ? (s.corresponde < 0 ? (s.retirado > 0 ? "Retiros + su parte de la pérdida" : "Su parte de la pérdida") : "Retirado de más") : "Saldo"}</span>
               <span className={`whitespace-nowrap ${s.saldo < -0.5 ? "text-red" : ""}`}>{plata(Math.abs(s.saldo) < 0.5 ? 0 : s.saldo, PRINCIPAL)}</span>
             </div>
             {s.nota && <p className="text-xs text-muted mt-1">{s.nota}</p>}
@@ -323,8 +323,8 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                 <span className="text-muted min-w-0">Le corresponde: {s.pct} % de <span className={rojo(actual.aRepartir)}>{plata(actual.aRepartir, PRINCIPAL)}</span></span>
                 <span className={`num whitespace-nowrap ${rojo(s.corresponde)}`}>{plata(s.corresponde, PRINCIPAL)}</span>
               </div>
-              {[...new Set(s.pagos.map((d) => d.moneda))].map((m) => {
-                const xs = s.pagos.filter((d) => d.moneda === m);
+              {[...new Set(s.pagos.filter((d) => !alFinal(d)).map((d) => d.moneda))].map((m) => {
+                const xs = s.pagos.filter((d) => d.moneda === m && !alFinal(d));
                 return (
                   <div key={m} className="flex justify-between gap-3 py-1 border-t border-dashed border-line">
                     <span className="text-muted min-w-0">
@@ -337,8 +337,15 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
                   </div>
                 );
               })}
+              {/* El 4x1000 que se le reconoce al socio no es un retiro: va en su propio renglón, sumando a su favor. */}
+              {s.pagos.filter((d) => alFinal(d)).map((d) => (
+                <div key={d.id} className="flex justify-between gap-3 py-1 border-t border-dashed border-line">
+                  <span className="text-muted min-w-0">{d.concepto}</span>
+                  <span className="num whitespace-nowrap">+ {plata(-retiroCop(d), PRINCIPAL)}</span>
+                </div>
+              ))}
               {s.pagos.some((d) => d.moneda !== PRINCIPAL) && <div className="pb-1 text-muted">Tasa del día de cada retiro: cuántos pesos valía Q 1 o US$ 1.</div>}
-              {!s.pagos.length && <div className="py-1 border-t border-dashed border-line text-muted">No ha retirado nada de este período.</div>}
+              {!s.pagos.some((d) => !alFinal(d)) && <div className="py-1 border-t border-dashed border-line text-muted">No ha retirado nada de este período.</div>}
               <div className="flex justify-between gap-3 py-1 border-t border-line font-semibold">
                 <span>{s.saldo < -0.5 ? (s.corresponde < 0 ? "Queda en contra" : "Retiró de más") : "Le queda"}</span>
                 <span className="text-right"><span className={`num whitespace-nowrap ${rojo(s.saldo)}`}>{plata(Math.abs(s.saldo) < 0.5 ? 0 : s.saldo, PRINCIPAL)}</span><span className="block num font-normal text-muted">≈ {plata((Math.abs(s.saldo) < 0.5 ? 0 : s.saldo) / tasaDelDia(hoy, "GTQ"), "GTQ")} a la tasa de hoy</span></span>

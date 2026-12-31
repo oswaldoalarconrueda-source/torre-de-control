@@ -41,6 +41,12 @@ const PARA_QUE: [RegExp, string][] = [
   [/google\s*cloud/i, "Servicios de Google en la nube"],
   [/zadarma/i, "Línea telefónica por internet para llamar"],
   [/namecheap|godaddy|dominio/i, "Dirección web (dominio) de la tienda"],
+  [/scalboost/i, "Herramientas para tiendas en línea"],
+  [/cuota de manejo/i, "Lo que cobra el banco cada mes por tener la tarjeta"],
+  [/^intereses/i, "Lo que cobró el banco por pagar la tarjeta después de la fecha"],
+  [/comisi[oó]n por retiros/i, "Lo que cobra Effi por cada retiro de la wallet"],
+  [/alistamiento/i, "Trabajo extra de la bodega al preparar los pedidos"],
+  [/\bsim\b/i, "Recarga de la línea del celular con que se atiende a los clientes"],
   [/celular|minutos|l[ií]nea/i, "Líneas y minutos para llamar y escribir a los clientes"],
 ];
 const paraQue = (c: string) => PARA_QUE.find(([rx]) => rx.test(c))?.[1] ?? null;
