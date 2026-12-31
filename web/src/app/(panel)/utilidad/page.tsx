@@ -235,7 +235,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
               })}
             </div>
             <Cuenta titulo={`3. Préstamo de ${acreedores}`} total={`${sociedad} le debe a ${acreedores}`} valor={saldoPrestamo}
-              filas={[["Prestó", sumaPrestamo("prestamo")], ["Abonos recibidos", -sumaPrestamo("abono")], ["Descuentos", -sumaPrestamo("descuento")]]} />
+              filas={[...prestamos.filter((x) => x.tipo === "prestamo").map((x): [string, number] => [`Prestó el ${fecha(x.fecha)}`, x.monto]), ["Abonos recibidos", -sumaPrestamo("abono")], ["Descuentos", -sumaPrestamo("descuento")]]} />
           </div>
           <h3 className="font-semibold text-sm mt-4 mb-1">Movimientos del préstamo</h3>
           <TablaScroll>
