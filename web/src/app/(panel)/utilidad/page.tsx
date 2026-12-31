@@ -31,6 +31,8 @@ const plata = (v: number, div: string) => {
   const n = Math.abs(v).toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec });
   return `${v < 0 ? "−" : ""}${SIMBOLO[div] ?? div} ${n}`;
 };
+/** Pérdidas y saldos en contra en rojo, en todas las sociedades (dueño, 31-dic-2026). `si` es el color cuando no hay pérdida. */
+const rojo = (v: number, si = "") => (v < -0.5 ? "text-red" : si);
 const NOMBRE_MONEDA: Record<string, string> = { GTQ: "quetzales", COP: "pesos colombianos", USD: "dólares" };
 const NOMBRE_COLUMNA: Record<string, string> = { COP: "Pesos (COP)", USD: "Dólares (USD)", GTQ: "Quetzales (GTQ)", HNL: "Lempiras (HNL)", DOP: "Pesos dominicanos (DOP)", CRC: "Colones (CRC)" };
 /** Siempre salen estas tres; se suman las monedas propias de los países que tuvieron movimiento en el período. */
@@ -192,8 +194,8 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   const totalPagado = calculos.reduce((a, x) => a + x.pagado, 0);
 
   const tasaTexto = (d: Dividendo) => `$ ${tasaDelDia(d.fecha, d.moneda).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const celda = (v: number, div: string, propia: boolean) => (
-    <td key={div} className={`num whitespace-nowrap ${propia ? "font-semibold" : "text-muted"}`}>{propia ? "" : "≈ "}{plata(v, div)}</td>
+  const celda = (v: number, div: string, propia: boolean, resultado = false) => (
+    <td key={div} className={`num whitespace-nowrap ${propia ? "font-semibold" : ""} ${resultado ? rojo(v, propia ? "" : "text-muted") : propia ? "" : "text-muted"}`}>{propia ? "" : "≈ "}{plata(v, div)}</td>
   );
   const trmTexto = `US$1 = $ ${trm.usd_cop.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} COP · US$1 = Q ${trm.usd_gtq.toLocaleString("es-CO", { maximumFractionDigits: 4 })}${([["HNL", trm.usd_hnl], ["DOP", trm.usd_dop], ["CRC", trm.usd_crc]] as const).filter(([d, v]) => v && columnas.includes(d)).map(([d, v]) => ` · US$1 = ${SIMBOLO[d]} ${v.toLocaleString("es-CO", { maximumFractionDigits: 2 })}`).join("")}`;
 
@@ -225,12 +227,12 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
               <tr key={f.c}>
                 <td className="whitespace-nowrap">
                   {f.info.bandera} {f.info.nombre}
-                  {f.valor !== null && !BASE_COLUMNAS.includes(f.info.divisa) && <span className="sm:hidden block text-xs font-semibold">({plata(f.valor, f.info.divisa)})</span>}
+                  {f.valor !== null && !BASE_COLUMNAS.includes(f.info.divisa) && <span className={`sm:hidden block text-xs font-semibold ${rojo(f.valor)}`}>({plata(f.valor, f.info.divisa)})</span>}
                   {f.valor === null && <span className="sm:ml-1.5 max-sm:block max-sm:whitespace-normal text-xs text-muted">sin ventas en el período</span>}
                 </td>
                 {f.valor === null
                   ? columnas.map((d) => <td key={d} className="num text-muted">—</td>)
-                  : columnas.map((d) => celda(actual.convertir(f.valor!, f.info.divisa, d), d, f.info.divisa === d))}
+                  : columnas.map((d) => celda(actual.convertir(f.valor!, f.info.divisa, d), d, f.info.divisa === d, true))}
               </tr>
             ))}
             {actual.gmfCop > 0 && (
@@ -262,7 +264,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             ))}
             <tr className="font-semibold border-t border-line">
               <td className="max-sm:whitespace-normal max-sm:max-w-40">Utilidad total (100 %)</td>
-              {columnas.map((d) => <td key={d} className="num whitespace-nowrap">≈ {plata(tot[d], d)}</td>)}
+              {columnas.map((d) => <td key={d} className={`num whitespace-nowrap ${rojo(tot[d])}`}>≈ {plata(tot[d], d)}</td>)}
             </tr>
             {periodo.provision_pct > 0 && <tr className="text-muted">
               <td>Provisión {periodo.provision_pct} % — imprevistos (no se reparte)</td>
@@ -270,7 +272,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             </tr>}
             <tr className="font-semibold">
               <td>A repartir ({100 - periodo.provision_pct} %)</td>
-              {columnas.map((d) => <td key={d} className="num whitespace-nowrap text-green">≈ {plata(tot[d] * (1 - factorProv), d)}</td>)}
+              {columnas.map((d) => <td key={d} className={`num whitespace-nowrap ${rojo(tot[d], "text-green")}`}>≈ {plata(tot[d] * (1 - factorProv), d)}</td>)}
             </tr>
           </tbody>
         </TablaScroll>
@@ -306,7 +308,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
               </div>
               <div className="p-2">
                 <div className="text-center text-xs font-semibold text-muted mb-2">HABER · le corresponde</div>
-                <div className="flex flex-wrap justify-between gap-x-2 text-xs py-0.5"><span className="text-muted">Utilidad {periodo.nombre.toLowerCase()}</span><span className="num whitespace-nowrap ml-auto">{plata(s.corresponde, PRINCIPAL)}</span></div>
+                <div className="flex flex-wrap justify-between gap-x-2 text-xs py-0.5"><span className="text-muted">Utilidad {periodo.nombre.toLowerCase()}</span><span className={`num whitespace-nowrap ml-auto ${rojo(s.corresponde)}`}>{plata(s.corresponde, PRINCIPAL)}</span></div>
               </div>
             </div>
             <div className="flex justify-between gap-3 border-t border-line pt-2 mt-1 text-sm font-semibold">
@@ -318,8 +320,8 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             <div className="mt-3 rounded-lg border border-line bg-tinte/[0.03] px-3 py-2 text-xs">
               <div className="font-semibold mb-1">Cómo se llega a este saldo</div>
               <div className="flex justify-between gap-3 py-1">
-                <span className="text-muted min-w-0">Le corresponde: {s.pct} % de {plata(actual.aRepartir, PRINCIPAL)}</span>
-                <span className="num whitespace-nowrap">{plata(s.corresponde, PRINCIPAL)}</span>
+                <span className="text-muted min-w-0">Le corresponde: {s.pct} % de <span className={rojo(actual.aRepartir)}>{plata(actual.aRepartir, PRINCIPAL)}</span></span>
+                <span className={`num whitespace-nowrap ${rojo(s.corresponde)}`}>{plata(s.corresponde, PRINCIPAL)}</span>
               </div>
               {[...new Set(s.pagos.map((d) => d.moneda))].map((m) => {
                 const xs = s.pagos.filter((d) => d.moneda === m);
@@ -339,7 +341,7 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
               {!s.pagos.length && <div className="py-1 border-t border-dashed border-line text-muted">No ha retirado nada de este período.</div>}
               <div className="flex justify-between gap-3 py-1 border-t border-line font-semibold">
                 <span>{s.saldo < -0.5 ? (s.corresponde < 0 ? "Queda en contra" : "Retiró de más") : "Le queda"}</span>
-                <span className="text-right"><span className="num whitespace-nowrap">{plata(Math.abs(s.saldo), PRINCIPAL)}</span><span className="block num font-normal text-muted">≈ {plata(Math.abs(s.saldo) / tasaDelDia(hoy, "GTQ"), "GTQ")} a la tasa de hoy</span></span>
+                <span className="text-right"><span className={`num whitespace-nowrap ${rojo(s.saldo)}`}>{plata(Math.abs(s.saldo) < 0.5 ? 0 : s.saldo, PRINCIPAL)}</span><span className="block num font-normal text-muted">≈ {plata((Math.abs(s.saldo) < 0.5 ? 0 : s.saldo) / tasaDelDia(hoy, "GTQ"), "GTQ")} a la tasa de hoy</span></span>
               </div>
             </div>
             {acumPeriodo[s.socio] && periodos[0].id !== periodo.id && (
@@ -386,18 +388,18 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
             {calculos.map((x) => (
               <tr key={x.per.id} className={x.per.id === periodo.id ? "bg-tinte/5" : ""}>
                 <td className="whitespace-nowrap"><Link href={`?p=${x.per.id}`} scroll={false} className="underline-offset-2 hover:underline">{x.per.cerrado ? "🔒 " : ""}{x.per.nombre}</Link></td>
-                <td className="num whitespace-nowrap">{plata(x.aRepartir, PRINCIPAL)}</td>
+                <td className={`num whitespace-nowrap ${rojo(x.aRepartir)}`}>{plata(x.aRepartir, PRINCIPAL)}</td>
                 {nombresSocios.map((n) => {
                   const so = x.socios.find((s) => s.socio === n);
-                  return <td key={n} className="num whitespace-nowrap">{so ? <>{plata(so.corresponde, PRINCIPAL)} <span className="text-muted">/ {so.retirado ? plata(so.retirado, PRINCIPAL) : "—"}</span></> : "—"}</td>;
+                  return <td key={n} className="num whitespace-nowrap">{so ? <><span className={rojo(so.corresponde)}>{plata(so.corresponde, PRINCIPAL)}</span> <span className="text-muted">/ {so.retirado ? plata(so.retirado, PRINCIPAL) : "—"}</span></> : "—"}</td>;
                 })}
                 <Cierre pct={cierrePct(x.per.desde, x.per.hasta)} enCurso={x.per.hasta >= hoy} />
               </tr>
             ))}
             <tr className="font-semibold border-t border-line">
               <td>Total</td>
-              <td className="num whitespace-nowrap">{plata(calculos.reduce((a, x) => a + x.aRepartir, 0), PRINCIPAL)}</td>
-              {nombresSocios.map((n) => <td key={n} className="num whitespace-nowrap">{plata(acumTotal[n].corresponde, PRINCIPAL)} <span className="text-muted">/ {plata(acumTotal[n].retirado, PRINCIPAL)}</span></td>)}
+              <td className={`num whitespace-nowrap ${rojo(calculos.reduce((a, x) => a + x.aRepartir, 0))}`}>{plata(calculos.reduce((a, x) => a + x.aRepartir, 0), PRINCIPAL)}</td>
+              {nombresSocios.map((n) => <td key={n} className="num whitespace-nowrap"><span className={rojo(acumTotal[n].corresponde)}>{plata(acumTotal[n].corresponde, PRINCIPAL)}</span> <span className="text-muted">/ {plata(acumTotal[n].retirado, PRINCIPAL)}</span></td>)}
               <Cierre pct={cierrePct(periodos[0].desde, hoy)} />
             </tr>
             <tr className="font-semibold">
