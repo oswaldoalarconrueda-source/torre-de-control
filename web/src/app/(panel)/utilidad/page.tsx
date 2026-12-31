@@ -20,6 +20,7 @@ type Periodo = {
   base: Record<string, number> | null; usd_cop: number | null; usd_gtq: number | null; provision_pct: number;
   reparto: Socio[]; nota: string | null;
 };
+type Prestamo = { id: number; acreedor: string; fecha: string; tipo: "prestamo" | "abono" | "descuento"; concepto: string; monto: number };
 type Dividendo = { id: number; periodo_id: number | null; fecha: string; socio: string; concepto: string; plataforma: string | null; moneda: string; monto: number };
 type Trm = { usd_cop: number; usd_gtq: number; usd_crc: number; usd_hnl: number; usd_dop: number };
 
@@ -66,11 +67,13 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   const cuentas = (cuentasData ?? []).filter((c) => c.sociedad === sociedad).map((c) => c.slug as string)
     .sort((a, b) => (ORDEN_UTILIDAD.indexOf(a) + 1 || 99) - (ORDEN_UTILIDAD.indexOf(b) + 1 || 99) || ordenCuenta(a) - ordenCuenta(b));
 
-  const [{ data: perData }, { data: divData }, { data: extraData }] = await Promise.all([
+  const [{ data: perData }, { data: divData }, { data: extraData }, { data: prestamoData }] = await Promise.all([
     supabase.from("app_utilidad_periodos").select("*").eq("sociedad", sociedad ?? "-").order("desde"),
     supabase.from("app_dividendos").select("id, periodo_id, fecha, socio, concepto, plataforma, moneda, monto").eq("sociedad", sociedad ?? "-").order("fecha"),
     // Cobros de Meta sin cuenta publicitaria que cubre la sociedad («Error Meta», 27-dic-2026).
     supabase.from("app_pub_extras").select("tarjeta, mes, concepto, nota, cobros, monto").eq("sociedad", sociedad ?? "-").order("mes"),
+    // Lo que un socio le prestó a la sociedad y lo que se le ha abonado (dueño, 31-dic-2026).
+    supabase.from("app_prestamos").select("id, acreedor, fecha, tipo, concepto, monto").eq("sociedad", sociedad ?? "-").order("fecha").order("id"),
   ]);
   const periodos = ((perData ?? []) as Periodo[]).map((p) => ({ ...p, provision_pct: Number(p.provision_pct) }));
   // El «4x1000 a favor» va siempre de último en su período (dueño, 30-dic-2026).
@@ -193,6 +196,15 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   const acumTotal = acumulado("9999-12-31");
   const totalPagado = calculos.reduce((a, x) => a + x.pagado, 0);
 
+  // Préstamos a la sociedad: son una deuda aparte, no tocan la utilidad ni el reparto.
+  const prestamos = ((prestamoData ?? []) as Prestamo[]).map((x) => ({ ...x, monto: Number(x.monto) }));
+  const sumaPrestamo = (t: Prestamo["tipo"]) => prestamos.filter((x) => x.tipo === t).reduce((a, x) => a + x.monto, 0);
+  const saldoPrestamo = sumaPrestamo("prestamo") - sumaPrestamo("abono") - sumaPrestamo("descuento");
+  const saldosPrestamo = prestamos.reduce<number[]>((a, x) => [...a, (a.at(-1) ?? 0) + (x.tipo === "prestamo" ? x.monto : -x.monto)], []);
+  const acreedores = [...new Set(prestamos.map((x) => x.acreedor))].join(" y ");
+  const ganado = calculos.filter((x) => x.aRepartir > 0).reduce((a, x) => a + x.aRepartir, 0);
+  const perdido = calculos.filter((x) => x.aRepartir < 0).reduce((a, x) => a + x.aRepartir, 0);
+
   const tasaTexto = (d: Dividendo) => `$ ${tasaDelDia(d.fecha, d.moneda).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const celda = (v: number, div: string, propia: boolean, resultado = false) => (
     <td key={div} className={`num whitespace-nowrap ${propia ? "font-semibold" : ""} ${resultado ? rojo(v, propia ? "" : "text-muted") : propia ? "" : "text-muted"}`}>{propia ? "" : "≈ "}{plata(v, div)}</td>
@@ -202,6 +214,45 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
   return (
     <>
       {encabezado}
+
+      {/* Cuentas claras (dueño, 31-dic-2026): utilidad, socios y préstamo en un solo vistazo, para explicárselo al socio. */}
+      {prestamos.length > 0 && (
+        <Panel titulo={`Cuentas de ${sociedad} · desde ${periodos[0].nombre.toLowerCase()} hasta hoy`} detalle="Todo en pesos colombianos. La utilidad, lo de cada socio y el préstamo son tres cuentas distintas: el préstamo es una deuda de la sociedad, no resta en la utilidad ni es parte del reparto." className="mb-3">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <Cuenta titulo="1. Utilidades y pérdidas" total="Resultado" valor={ganado + perdido}
+              filas={[["Meses con utilidad", ganado], ["Meses con pérdida", perdido]]} />
+            <div className="rounded-lg border border-line p-3 text-sm min-w-0">
+              <h3 className="font-semibold mb-2">2. Cuentas de los socios</h3>
+              {nombresSocios.map((n) => {
+                const a = acumTotal[n];
+                return (
+                  <div key={n} className="border-t border-line py-1.5">
+                    <div className="flex justify-between gap-3 text-xs"><span className="text-muted">{n}: le corresponde</span><span className={`num whitespace-nowrap ${rojo(a.corresponde)}`}>{plata(a.corresponde, PRINCIPAL)}</span></div>
+                    <div className="flex justify-between gap-3 text-xs"><span className="text-muted">Ya retiró</span><span className="num whitespace-nowrap">{plata(a.retirado, PRINCIPAL)}</span></div>
+                    <div className="flex justify-between gap-3 font-semibold"><span>{a.saldo < -0.5 ? "Retiró de más" : "Le queda"}</span><span className={`num whitespace-nowrap ${rojo(a.saldo)}`}>{plata(Math.abs(a.saldo), PRINCIPAL)}</span></div>
+                  </div>
+                );
+              })}
+            </div>
+            <Cuenta titulo={`3. Préstamo de ${acreedores}`} total={`${sociedad} le debe a ${acreedores}`} valor={saldoPrestamo}
+              filas={[["Prestó", sumaPrestamo("prestamo")], ["Abonos recibidos", -sumaPrestamo("abono")], ["Descuentos", -sumaPrestamo("descuento")]]} />
+          </div>
+          <h3 className="font-semibold text-sm mt-4 mb-1">Movimientos del préstamo</h3>
+          <TablaScroll>
+            <thead><tr><th className="text-left">Fecha</th><th className="text-left">Concepto</th><th className="text-right">Prestó</th><th className="text-right">Abonó</th><th className="text-right">Saldo</th></tr></thead>
+            <tbody>
+              {prestamos.map((x, i) => (
+                <tr key={x.id}>
+                  <td className="whitespace-nowrap">{fecha(x.fecha)}</td><td className="min-w-40 whitespace-normal">{x.concepto}</td>
+                  <td className="num whitespace-nowrap">{x.tipo === "prestamo" ? plata(x.monto, PRINCIPAL) : "—"}</td>
+                  <td className="num whitespace-nowrap">{x.tipo === "prestamo" ? "—" : plata(x.monto, PRINCIPAL)}</td>
+                  <td className="num whitespace-nowrap font-semibold">{plata(saldosPrestamo[i], PRINCIPAL)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </TablaScroll>
+        </Panel>
+      )}
 
       {/* Períodos */}
       <div className="flex flex-wrap gap-2 mb-4">
@@ -419,6 +470,19 @@ export default async function UtilidadPage({ searchParams }: PageProps<"/utilida
         <p className="text-xs text-muted mt-3">Total dividendos pagados: {plata(totalPagado, PRINCIPAL)}. Los períodos abiertos son un estimado en vivo: cambian cuando entran guías, movimientos y gastos. «Mes cerrado» es la parte de los pedidos despachados que ya terminó en plata: entregados y pagados, o devueltos con el flete ya descontado.</p>
       </Panel>
     </>
+  );
+}
+
+/** Una de las cuentas del resumen: sus renglones y el total. */
+function Cuenta({ titulo, filas, total, valor }: { titulo: string; filas: [string, number][]; total: string; valor: number }) {
+  return (
+    <div className="rounded-lg border border-line p-3 text-sm min-w-0">
+      <h3 className="font-semibold mb-2">{titulo}</h3>
+      {filas.filter(([, v]) => v).map(([t, v]) => (
+        <div key={t} className="flex justify-between gap-3 border-t border-line py-1.5 text-xs"><span className="text-muted">{t}</span><span className="num whitespace-nowrap">{plata(v, PRINCIPAL)}</span></div>
+      ))}
+      <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold"><span>{total}</span><span className={`num whitespace-nowrap ${rojo(valor)}`}>{plata(valor, PRINCIPAL)}</span></div>
+    </div>
   );
 }
 
